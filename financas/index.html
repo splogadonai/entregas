@@ -791,6 +791,7 @@ body.adm-viewer .adm-only{display:inline-flex!important}
 .alm-list{display:flex;flex-direction:column}
 .alm-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:.5px solid var(--sep);text-align:left;width:100%;background:none;border-left:0;border-right:0;border-bottom:0;color:inherit;font:inherit}
 .alm-row:first-child{border-top:0}
+.alm-quem .alm-list{max-height:none}
 .alm-row .t{flex:1;min-width:0;display:flex;flex-direction:column}
 .alm-row .t small{color:var(--muted);font-size:12.5px}
 .alm-row .t b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -3965,6 +3966,9 @@ body.totem-on{overflow:hidden}
     if (!adm.pm.length && !adm.ck.length) body.append(el("div", { class: "notice" }, adm.viewer
       ? "Ainda não há entregas lançadas pelo responsável. Quando houver, elas aparecem aqui."
       : "Esta conta ainda não tem dados. Se você é o usuário ADM, peça ao responsável para liberar o seu e-mail em Ajustes → Acesso ao ADM Adonai. Veja o diagnóstico no fim da página."));
+    const hj = todayIso();
+    if ((alm.pessoas.length || alm.hoje.length) && a <= hj && hj <= b)
+      body.append(almQuemCard(alm.hoje, "Almoço de hoje", "Ninguém almoçou ainda hoje. Abra o check-in na aba Almoço.", 8));
     const prog = el("div", { class: "track" }, el("i", { style: `width:${admPct(A.ent, A.nomes)}%;background:var(--grad)` }));
     const goBest = admGoDay(admBestDay(a, b)), kpiGo = n => linkTo(n, goBest, "gobox", "Ver as entregas");
     body.append(el("div", { class: "adm-kpis" },
@@ -4193,11 +4197,11 @@ body.totem-on{overflow:hidden}
   function almStart(db) {
     db.collection("almoco_pessoas").onSnapshot(s => {
       alm.pessoas = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.empresa || "").localeCompare(b.empresa || "") || (a.nome || "").localeCompare(b.nome || ""));
-      alm.loadedP = true; alm.err = ""; if (state.view === "adm-almoco") renderAll();
+      alm.loadedP = true; alm.err = ""; if (state.view === "adm-almoco" || state.view === "adm") renderAll();
     }, e => { alm.loadedP = true; alm.err = admErr(e); if (state.view === "adm-almoco") renderAll(); });
     db.collection("almoco_reg").where("data", "==", todayIso()).onSnapshot(s => {
       alm.hoje = s.docs.map(d => ({ id: d.id, ...d.data() })); alm.loadedH = true; almTotemInfo();
-      if (state.view === "adm-almoco") renderAll();
+      if (state.view === "adm-almoco" || state.view === "adm") renderAll();
     }, e => { alm.loadedH = true; alm.err = admErr(e); });
   }
   function almSubDia() {
@@ -4426,6 +4430,21 @@ body.totem-on{overflow:hidden}
     }
   }
 
+  // ---------- quem almoçou (mais recente primeiro) ----------
+  function almQuemCard(regs, title, vazio, max) {
+    const feitos = [...regs].sort((a, b) => (b.em || "").localeCompare(a.em || ""));
+    const mostra = max ? feitos.slice(0, max) : feitos;
+    const lista = feitos.length ? el("div", { class: "alm-list" }, ...mostra.map(r => el("div", { class: "alm-row" },
+      el("span", { class: "num alm-h" }, r.hora || "–"), el("div", { class: "t" }, el("b", {}, r.nome), el("small", {}, r.empresa)),
+      el("span", { class: "pill " + (r.metodo === "facial" ? "ok" : "warn") }, r.metodo === "facial" ? "Facial" : "Manual")))) : admEmpty(vazio);
+    if (max && feitos.length > max) lista.append(el("a", { class: "linkbtn", href: "#adm-almoco", style: "padding-top:10px" }, `Ver todos os ${feitos.length}`));
+    // por empresa, em uma linha
+    const porEmp = {}; feitos.forEach(r => { porEmp[r.empresa || "Sem empresa"] = (porEmp[r.empresa || "Sem empresa"] || 0) + 1; });
+    const resumo = Object.keys(porEmp).length > 1 ? el("div", { class: "sum", style: "display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px" },
+      ...Object.entries(porEmp).sort((a, b) => b[1] - a[1]).map(([e, n]) => el("span", { class: "pill" }, `${e} ${n}`))) : null;
+    return admCard(title, el("div", {}, resumo, lista), "alm-quem", el("span", { class: "pill lg rel" }, String(feitos.length)));
+  }
+
   // ---------- tela Almoço ----------
   function renderAdmAlmoco() {
     almSubDia();
@@ -4442,6 +4461,7 @@ body.totem-on{overflow:hidden}
     if (!alm.loadedP) { body.append(admEmpty("Carregando…")); return; }
     const regs = almRegsDia(), ativos = alm.pessoas.filter(p => p.ativo !== false);
     const comRosto = ativos.filter(p => (p.rosto || []).length);
+    body.append(almQuemCard(regs, alm.day === t ? "Quem almoçou hoje" : "Quem almoçou", alm.day === t ? "Ninguém registrou o almoço ainda hoje." : "Nenhum almoço registrado neste dia."));
     // botão do totem
     if (alm.day === t) body.append(el("section", { class: "panel alm-hero" },
       el("div", {}, el("h2", {}, "Check-in facial"), el("p", { class: "muted", style: "margin:4px 0 0" }, "Deixe o aparelho na entrada do restaurante. Cada pessoa olha para a câmera e vira o rosto devagar: o almoço é registrado com o horário.")),
@@ -4465,12 +4485,6 @@ body.totem-on{overflow:hidden}
       });
       grid.append(admCard("Por empresa", el("div", { class: "alm-emps" }, ...rows)));
     }
-    // quem almoçou
-    const feitos = [...regs].sort((a, b) => (b.em || "").localeCompare(a.em || ""));
-    grid.append(admCard("Quem almoçou", feitos.length ? el("div", { class: "alm-list" }, ...feitos.map(r => el("div", { class: "alm-row" },
-      el("span", { class: "num alm-h" }, r.hora || "–"), el("div", { class: "t" }, el("b", {}, r.nome), el("small", {}, r.empresa)),
-      el("span", { class: "pill " + (r.metodo === "facial" ? "ok" : "warn") }, r.metodo === "facial" ? "Facial" : "Manual")))) : admEmpty(alm.day === t ? "Ninguém registrou o almoço ainda hoje." : "Nenhum almoço registrado neste dia."),
-      null, el("span", { class: "pill lg rel" }, String(feitos.length))));
     // quem ainda não almoçou (só hoje)
     if (alm.day === t) {
       const falta = ativos.filter(p => !regs.some(r => r.pessoaId === p.id));
