@@ -3981,7 +3981,7 @@ body.totem-on{overflow:hidden}
       : "Esta conta ainda não tem dados. Se você é o usuário ADM, peça ao responsável para liberar o seu e-mail em Ajustes → Acesso ao ADM Adonai. Veja o diagnóstico no fim da página."));
     const hj = todayIso();
     if ((alm.pessoas.length || alm.hoje.length) && a <= hj && hj <= b)
-      body.append(almQuemCard(alm.hoje, "Almoço de hoje", "Ninguém almoçou ainda hoje. Abra o check-in na aba Almoço.", 8));
+      body.append(almQuemCard(alm.hoje, "Registros de hoje", "Ninguém almoçou ainda hoje. Abra o check-in na aba Almoço.", 8));
     const prog = el("div", { class: "track" }, el("i", { style: `width:${admPct(A.ent, A.nomes)}%;background:var(--grad)` }));
     const goBest = admGoDay(admBestDay(a, b)), kpiGo = n => linkTo(n, goBest, "gobox", "Ver as entregas");
     body.append(el("div", { class: "adm-kpis" },
