@@ -597,6 +597,8 @@ nav.views a[aria-current="page"] svg{filter:drop-shadow(0 4px 8px rgba(124,58,23
   nav.views a:hover{background:var(--fill)}
   nav.views a[aria-current="page"]{background:var(--grad);color:#fff;box-shadow:var(--glow)}
   nav.views a[aria-current="page"] svg{color:#fff;filter:none}
+  body nav.views a .nl-long{display:inline;line-height:1.25}
+  body nav.views a .nl-short{display:none}
   body.has-tabs .install-bar{left:calc(256px + 20px);bottom:20px}
   body.has-tabs.has-bar{padding-bottom:140px}
 
@@ -781,6 +783,7 @@ body.adm-viewer .adm-only{display:inline-flex!important}
 .diag .note{font-size:13px;color:var(--muted)}
 
 /* ===== Almoço (check-in facial) ===== */
+nav.views a .nl-long{display:none}
 .alm-hero{display:flex;flex-direction:row;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 14%,var(--panel)),var(--panel))}
 .alm-hero > div{flex:1 1 260px;min-width:0}
 @media (max-width:600px){.alm-hero .primary{flex:1 1 100%}}
@@ -914,7 +917,7 @@ body.totem-on{overflow:hidden}
     <a href="#adm" data-view="adm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5h16"/><rect x="5.5" y="11" width="3" height="6.5" rx="1"/><rect x="10.5" y="7" width="3" height="10.5" rx="1"/><rect x="15.5" y="4" width="3" height="13.5" rx="1"/></svg>Painel</a>
     <a href="#adm-entregas" data-view="adm-entregas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5h11v9H3z"/><path d="M14 9.5h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>Entregas</a>
     <a href="#adm-rel" data-view="adm-rel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h7l4 4v11.5a1.5 1.5 0 0 1-1.5 1.5h-9.5a1.5 1.5 0 0 1-1.5-1.5v-14a1.5 1.5 0 0 1 1.5-1.5z"/><path d="M13.5 3.5v4.5h4.5M9 13h6M9 16.5h4"/></svg>Relatórios</a>
-    <a href="#adm-almoco" data-view="adm-almoco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><circle cx="9.5" cy="10" r=".6" fill="currentColor"/><circle cx="14.5" cy="10" r=".6" fill="currentColor"/><path d="M9.5 14.5c1.4 1.2 3.6 1.2 5 0"/></svg>Almoço</a>
+    <a href="#adm-almoco" data-view="adm-almoco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><circle cx="9.5" cy="10" r=".6" fill="currentColor"/><circle cx="14.5" cy="10" r=".6" fill="currentColor"/><path d="M9.5 14.5c1.4 1.2 3.6 1.2 5 0"/></svg><span class="nl-long">Registro de alimentação Restaurante</span><span class="nl-short">Restaurante</span></a>
   </nav>
 
   <div class="status" id="globalStatus" role="status"></div>
@@ -3815,6 +3818,7 @@ body.totem-on{overflow:hidden}
   function startAdm(db, viewer) {
     state.db = db; adm.viewer = !!viewer;
     document.body.classList.toggle("adm-viewer", !!viewer);
+    clearTimeout(loadTimer);
     loadTimer = setTimeout(() => setStatus("globalStatus", "Os dados ainda não carregaram. Verifique a conexão.", true), 10000);
     db.collection("entregas").where("tipo", "==", "PM").limit(5000).onSnapshot(s => { adm.pm = toList(s); adm.err.pm = ""; adm.loadedPM = true; loaded(); renderAll(); },
       e => { adm.err.pm = admErr(e); admDenied(e); renderAll(); });
@@ -3980,7 +3984,7 @@ body.totem-on{overflow:hidden}
       : "Esta conta ainda não tem dados. Se você é o usuário ADM, peça ao responsável para liberar o seu e-mail em Ajustes → Acesso ao ADM Adonai. Veja o diagnóstico no fim da página."));
     const hj = todayIso();
     if ((alm.pessoas.length || alm.hoje.length) && a <= hj && hj <= b)
-      body.append(almQuemCard(alm.hoje, "Registros de hoje", "Ninguém almoçou ainda hoje. Abra o check-in na aba Almoço.", 8));
+      body.append(almQuemCard(alm.hoje, "Registros de hoje", "Ninguém almoçou ainda hoje. Abra o check-in na aba Restaurante.", 8));
     const prog = el("div", { class: "track" }, el("i", { style: `width:${admPct(A.ent, A.nomes)}%;background:var(--grad)` }));
     const goBest = admGoDay(admBestDay(a, b)), kpiGo = n => linkTo(n, goBest, "gobox", "Ver as entregas");
     body.append(el("div", { class: "adm-kpis" },
@@ -4135,7 +4139,7 @@ body.totem-on{overflow:hidden}
         el("div", { class: "sum" }, pill(`${A.marm} marmitas`, "rel"), pill(plural(A.nomes, "entrega", "entregas")), pill(`${A.ent} entregues`, "ok"), pill(`${A.fin}/${A.listas} finalizadas`)),
         el("div", { class: "adm-actions" }, btn("Baixar relatório (PDF)", "primary", admCkPdf, !A.docs.length), btn("Baixar planilha", "ghost", admCkCsv, !A.docs.length)),
         el("p", { class: "note", style: "margin:0" }, "Resumo por perfil, entregas por dia com início, fim e duração, e o detalhe de cada entrega com o canhoto. O checklist não tem valores."))),
-      admCard("Almoço", el("div", { class: "rep-card" },
+      admCard("Registro de alimentação Restaurante", el("div", { class: "rep-card" },
         el("div", { class: "sum" }, el("span", { class: "pill lg rel" }, plural(alm.pessoas.length, "pessoa cadastrada", "pessoas cadastradas")), el("span", { class: "pill lg" }, plural(almEmpresas().length, "empresa", "empresas"))),
         el("div", { class: "adm-actions" }, btn("Baixar relatório (PDF)", "primary", () => almPdf()), btn("Baixar planilha", "ghost", () => almCsv())),
         el("p", { class: "note", style: "margin:0" }, "Quem almoçou no mês: resumo por empresa, dias de cada pessoa, todos os registros com horário e os registros manuais com o motivo."))));
@@ -4503,7 +4507,7 @@ body.totem-on{overflow:hidden}
         await new Promise(z => setTimeout(z, 200)); continue;
       }
       const lista = ativos();
-      if (!lista.length) { diz("Nenhuma pessoa cadastrada", "Cadastre as pessoas na aba Almoço", "bad"); await new Promise(z => setTimeout(z, 1500)); continue; }
+      if (!lista.length) { diz("Nenhuma pessoa cadastrada", "Cadastre as pessoas na aba Restaurante", "bad"); await new Promise(z => setTimeout(z, 1500)); continue; }
       const m = almMatch(r.desc, lista);
       const bom = m.p && m.d < ALM_LIMIAR && m.d2 - m.d >= ALM_MARGEM;
       if (!bom) {
@@ -4581,7 +4585,7 @@ body.totem-on{overflow:hidden}
     body.append(el("div", { class: "adm-head" }, nav));
     if (alm.day !== t) body.append(el("button", { class: "back-today", type: "button", onclick: () => { alm.day = t; renderAll(); } }, "Voltar para hoje"));
     if (alm.err) body.append(el("div", { class: "notice" }, alm.err === "permission-denied"
-      ? "Sem permissão para o Almoço. Publique as regras novas do Firestore (Firestore → Regras → Publicar)." : `Não foi possível carregar o Almoço (${alm.err}).`));
+      ? "Sem permissão para o Restaurante. Publique as regras novas do Firestore (Firestore → Regras → Publicar)." : `Não foi possível carregar o Restaurante (${alm.err}).`));
     if (!alm.loadedP) { body.append(admEmpty("Carregando…")); return; }
     const regs = almRegsDia(), ativos = alm.pessoas.filter(p => p.ativo !== false);
     const comRosto = ativos.filter(p => (p.rosto || []).length);
@@ -4663,7 +4667,7 @@ body.totem-on{overflow:hidden}
     const o = almOpt(opt);
     if (!window.jspdf) { o.msg("O gerador de PDF não carregou. Verifique a conexão e recarregue.", true); return; }
     const regs = await almLer(o); if (!regs) return;
-    const k = pdfKit({ kind: o.dia ? "Relatório do dia" : "Relatório mensal", title: `Almoço${o.empresa ? " · " + o.empresa : ""} · ${o.per}`,
+    const k = pdfKit({ kind: o.dia ? "Relatório do dia" : "Relatório mensal", title: `Registro de alimentação Restaurante${o.empresa ? " · " + o.empresa : ""} · ${o.per}`,
       meta: [state.cfg.cliente && `Cliente: ${state.cfg.cliente}`, o.empresa ? `Empresa: ${o.empresa}` : "Todas as empresas", o.dia ? "" : `Período: ${fmtDate(o.a)} a ${fmtDate(o.b)}`] });
     const C = k.C, muted = t => ({ t, color: C.mute });
     const emps = [...new Set(regs.map(r => r.empresa || "Sem empresa"))].sort((a, b) => a.localeCompare(b));
