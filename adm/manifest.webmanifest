@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "SPLOG/Adonai ADM entregas",
-  "short_name": "ADM entregas",
+  "name": "SPLOG/Adonai ADM Adonai",
+  "short_name": "ADM Adonai",
   "description": "Painel de entregas (PM e checklist) com quantidades por dia, semana e mês, e relatórios em PDF.",
   "lang": "pt-BR",
   "dir": "ltr",

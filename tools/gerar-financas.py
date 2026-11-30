@@ -1,4 +1,4 @@
-"""Mantido por compatibilidade: gera os apps de Finanças e ADM Entregas (ver gerar-apps.py)."""
+"""Mantido por compatibilidade: gera os apps de Finanças e ADM Adonai (ver gerar-apps.py)."""
 import os
 import runpy
 

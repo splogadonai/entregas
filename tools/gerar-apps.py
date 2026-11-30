@@ -1,6 +1,6 @@
 """Gera financas/index.html e adm/index.html a partir de index.html.
 
-Os três apps (Transporte, Finanças e ADM Entregas) usam o mesmo código: a página
+Os três apps (Transporte, Finanças e ADM Adonai) usam o mesmo código: a página
 descobre pelo endereço (/financas/ ou /adm/) qual app mostrar. Este script só
 ajusta o cabeçalho (título, prévia, ícones) e os caminhos dos arquivos.
 
@@ -40,4 +40,4 @@ def gerar(pasta, titulo, desc, nome_app, nome_curto):
 
 
 gerar("financas", "SPLOG · Finanças da família", "Orçamento, lançamentos, metas e previsão do saldo da família.", "SPLOG Finanças", "Finanças")
-gerar("adm", "SPLOG/Adonai · ADM entregas", "Painel de entregas (PM e checklist) com quantidades por dia, semana e mês, e relatórios em PDF.", "SPLOG/Adonai ADM entregas", "ADM entregas")
+gerar("adm", "SPLOG/Adonai · ADM Adonai", "Painel de entregas (PM e checklist) com quantidades por dia, semana e mês, e relatórios em PDF.", "SPLOG/Adonai ADM Adonai", "ADM Adonai")

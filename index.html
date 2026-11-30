@@ -591,7 +591,7 @@ nav.views a[aria-current="page"] svg{filter:drop-shadow(0 4px 8px rgba(124,58,23
   nav.views::before{display:block;padding:6px 14px 16px;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
   nav.views.tr-nav::before{content:"Transporte"}
   nav.views.fin-nav::before{content:"Finanças"}
-  nav.views.adm-nav::before{content:"ADM Entregas"}
+  nav.views.adm-nav::before{content:"ADM Adonai"}
   nav.views a{flex-direction:row;gap:12px;font-size:15px;font-weight:500;letter-spacing:-.01em;padding:11px 14px;border-radius:14px;color:var(--fg);transition:background .15s ease}
   nav.views a svg{width:22px;height:22px;color:var(--muted)}
   nav.views a:hover{background:var(--fill)}
@@ -727,7 +727,7 @@ body.sheet-open .bg-fx .blob,body.sheet-open .bg-fx .edge::after{animation-play-
 .lite .bg-fx .edge::after{display:none}
 .lite nav.views,.lite .install-bar,.lite .tip,.lite .panel{-webkit-backdrop-filter:none;backdrop-filter:none}
 
-/* ADM Entregas */
+/* ADM Adonai */
 @media (max-width:1099px){nav.views.adm-nav{grid-template-columns:repeat(4,minmax(0,1fr))}}
 body:not(.mod-adm) nav.adm-nav{display:none!important}
 body.mod-adm nav.tr-nav,body.mod-adm nav.fin-nav{display:none!important}
@@ -896,7 +896,7 @@ body.totem-on{overflow:hidden}
     <a href="#fin-metas" data-view="fin-metas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.75"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>Metas</a>
   </nav>
 
-  <nav class="views adm-nav" aria-label="Seções do ADM Entregas">
+  <nav class="views adm-nav" aria-label="Seções do ADM Adonai">
     <a href="#adm" data-view="adm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5h16"/><rect x="5.5" y="11" width="3" height="6.5" rx="1"/><rect x="10.5" y="7" width="3" height="10.5" rx="1"/><rect x="15.5" y="4" width="3" height="13.5" rx="1"/></svg>Painel</a>
     <a href="#adm-entregas" data-view="adm-entregas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5h11v9H3z"/><path d="M14 9.5h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>Entregas</a>
     <a href="#adm-rel" data-view="adm-rel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h7l4 4v11.5a1.5 1.5 0 0 1-1.5 1.5h-9.5a1.5 1.5 0 0 1-1.5-1.5v-14a1.5 1.5 0 0 1 1.5-1.5z"/><path d="M13.5 3.5v4.5h4.5M9 13h6M9 16.5h4"/></svg>Relatórios</a>
@@ -1416,12 +1416,12 @@ body.totem-on{overflow:hidden}
     </form>
 
     <form class="panel" id="admForm">
-      <h2>Acesso ao ADM Entregas</h2>
+      <h2>Acesso ao ADM Adonai</h2>
       <p class="muted" style="margin:0;font-size:14px">Uma pessoa, além de você, pode acompanhar as entregas (PM e checklist) em <b>splogadonai.github.io/entregas/adm/</b>. Ela só lê: vê quantidades no painel e baixa os relatórios em PDF. Não vê custos nem finanças.</p>
       <ol class="steps">
         <li>No Firebase, em Authentication → Usuários, crie o usuário com o e-mail e uma senha.</li>
         <li>Coloque o e-mail aqui e toque em Liberar acesso ADM.</li>
-        <li>Mande o link do ADM Entregas e a senha para a pessoa.</li>
+        <li>Mande o link do ADM Adonai e a senha para a pessoa.</li>
       </ol>
       <div class="row">
         <label class="field"><span class="label">E-mail do usuário ADM</span><input type="email" id="admEmail" autocomplete="off" placeholder="nome@email.com"></label>
@@ -1499,9 +1499,9 @@ body.totem-on{overflow:hidden}
     document.querySelector("#installBar .t b").textContent = "Instale o SPLOG Finanças";
   }
   if (APP === "adm") {
-    document.title = "SPLOG/Adonai · ADM entregas";
-    document.querySelector(".login-brand small").textContent = "ADM entregas";
-    document.querySelector("#installBar .t b").textContent = "Instale o SPLOG/Adonai ADM";
+    document.title = "SPLOG/Adonai · ADM Adonai";
+    document.querySelector(".login-brand small").textContent = "ADM Adonai";
+    document.querySelector("#installBar .t b").textContent = "Instale o ADM Adonai";
     document.querySelectorAll(".logo").forEach(l => { l.firstChild.nodeValue = "SPLOG/Adonai"; l.setAttribute("aria-label", "SPLOG/Adonai"); });
     document.body.classList.add("brand-adm");
   }
@@ -1575,8 +1575,8 @@ body.totem-on{overflow:hidden}
     if (APP === "adm") {
       document.body.classList.add("mod-adm");
       document.body.classList.toggle("has-tabs", !!state.db);
-      $("eyebrow").textContent = "ADM entregas";
-      $("appTitle").textContent = "ADM Entregas";
+      $("eyebrow").textContent = "ADM Adonai";
+      $("appTitle").textContent = "ADM Adonai";
       return;
     }
     const fin = state.view.startsWith("fin");
@@ -3897,9 +3897,9 @@ body.totem-on{overflow:hidden}
       ["Configurações", E.cfg ? `erro: ${E.cfg}` : "ok"],
     ];
     const dicas = [];
-    if (Object.values(E).some(c => c === "permission-denied")) dicas.push("permission-denied: as regras do Firestore não foram publicadas, ou o e-mail do login não é o mesmo que foi liberado em Ajustes → Acesso ao ADM Entregas.");
+    if (Object.values(E).some(c => c === "permission-denied")) dicas.push("permission-denied: as regras do Firestore não foram publicadas, ou o e-mail do login não é o mesmo que foi liberado em Ajustes → Acesso ao ADM Adonai.");
     if (!adm.viewer && adm.loadedPM && adm.loadedCK && !adm.pm.length && !adm.ck.length && !Object.values(E).some(Boolean))
-      dicas.push("Esta conta não tem dados e não está vinculada a um dono. Se você é o usuário ADM, peça ao responsável para liberar este e-mail em Ajustes → Acesso ao ADM Entregas (depois de criar o usuário no Firebase e publicar as regras).");
+      dicas.push("Esta conta não tem dados e não está vinculada a um dono. Se você é o usuário ADM, peça ao responsável para liberar este e-mail em Ajustes → Acesso ao ADM Adonai (depois de criar o usuário no Firebase e publicar as regras).");
     const d = el("details", { class: "panel diag" });
     d.open = forceOpen || adm.diagOpen;
     d.ontoggle = () => { adm.diagOpen = d.open; };
@@ -3963,7 +3963,7 @@ body.totem-on{overflow:hidden}
     const [a, b] = admRange(), A = admAgg(a, b), days = admDays(a, b), S = admSeries(days), mode = adm.mode;
     if (!adm.pm.length && !adm.ck.length) body.append(el("div", { class: "notice" }, adm.viewer
       ? "Ainda não há entregas lançadas pelo responsável. Quando houver, elas aparecem aqui."
-      : "Esta conta ainda não tem dados. Se você é o usuário ADM, peça ao responsável para liberar o seu e-mail em Ajustes → Acesso ao ADM Entregas. Veja o diagnóstico no fim da página."));
+      : "Esta conta ainda não tem dados. Se você é o usuário ADM, peça ao responsável para liberar o seu e-mail em Ajustes → Acesso ao ADM Adonai. Veja o diagnóstico no fim da página."));
     const prog = el("div", { class: "track" }, el("i", { style: `width:${admPct(A.ent, A.nomes)}%;background:var(--grad)` }));
     const goBest = admGoDay(admBestDay(a, b)), kpiGo = n => linkTo(n, goBest, "gobox", "Ver as entregas");
     body.append(el("div", { class: "adm-kpis" },
@@ -4554,7 +4554,7 @@ body.totem-on{overflow:hidden}
     const box = $("admList"); box.textContent = "";
     if (!adm.access.length) box.append(el("span", { class: "muted" }, "Nenhum usuário ADM liberado."));
     adm.access.forEach(email => box.append(el("div", { class: "tline" },
-      el("div", { class: "t" }, el("b", {}, email), el("small", {}, "ADM Entregas · só leitura")),
+      el("div", { class: "t" }, el("b", {}, email), el("small", {}, "ADM Adonai · só leitura")),
       el("button", { type: "button", class: "ghost", onclick: () => removeAdm(email) }, "Remover"))));
     $("admForm").querySelector("button[type=submit]").disabled = adm.access.length >= 1;
   }
@@ -4567,7 +4567,7 @@ body.totem-on{overflow:hidden}
     try {
       await state.fs.collection("adm").doc(email).set({ owner: state.uid, criadoEm: new Date().toISOString() });
       $("admEmail").value = "";
-      setStatus("admStatus", `Acesso liberado para ${email}. Mande o link do ADM Entregas para essa pessoa.`);
+      setStatus("admStatus", `Acesso liberado para ${email}. Mande o link do ADM Adonai para essa pessoa.`);
     } catch { setStatus("admStatus", "Não foi possível liberar. Confira se as regras novas do Firestore foram publicadas.", true); }
   });
   async function removeAdm(email) {
@@ -4896,8 +4896,8 @@ body.totem-on{overflow:hidden}
       const owner = acc.owner || null, admOwner = acc.admOwner || null;
       // cada pessoa só entra no app que foi liberado para ela
       const deny = async msg => { started = false; try { localStorage.removeItem(ACC); } catch {} $("boot").hidden = true; $("app").hidden = true; $("login").hidden = false; setStatus("lgStatus", msg, true); await auth.signOut(); };
-      if (APP === "adm" && !admOwner && owner) { deny("Seu acesso não inclui o ADM Entregas. Peça ao responsável para liberar."); return; }
-      if (APP !== "adm" && admOwner && !owner) { deny("Esta conta é do ADM Entregas. Abra o link do ADM Entregas para entrar."); return; }
+      if (APP === "adm" && !admOwner && owner) { deny("Seu acesso não inclui o ADM Adonai. Peça ao responsável para liberar."); return; }
+      if (APP !== "adm" && admOwner && !owner) { deny("Esta conta é do ADM Adonai. Abra o link do ADM Adonai para entrar."); return; }
       bootDone(); $("login").hidden = true; $("app").hidden = false;
       $("userEmail").textContent = email;
       idle(() => loadJspdf().catch(() => {}));
