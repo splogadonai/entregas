@@ -42,6 +42,13 @@ service cloud.firestore {
     match /usuarios/{uid}/config/{doc} {
       allow read: if admDe(uid) && (doc == "relatorio" || doc == "checklist");
     }
+    // Almoço (check-in facial): o usuário ADM cadastra pessoas e registra os almoços
+    match /usuarios/{uid}/almoco_pessoas/{id} {
+      allow read, write: if admDe(uid);
+    }
+    match /usuarios/{uid}/almoco_reg/{id} {
+      allow read, write: if admDe(uid);
+    }
 
     // Finanças da família: a pessoa liberada lê e escreve junto com o dono
     match /usuarios/{uid}/fin_lanc/{id} {
