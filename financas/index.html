@@ -398,7 +398,42 @@ body.ck-dragging{user-select:none;-webkit-user-select:none}
 .ckrow input[type=number]{min-height:42px;padding:8px 4px;text-align:center;font-size:16px;font-variant-numeric:tabular-nums}
 .ckrow.done input[type=text]{color:var(--muted);text-decoration:line-through}
 .ckrow .x{border:none;background:var(--fill);color:var(--muted);font-size:16px;width:28px;height:28px;border-radius:50%;line-height:1}
-#ckRows{display:flex;flex-direction:column}
+#ckRows{display:flex;flex-direction:column;gap:0}
+/* grupos de entregas */
+.ckgroup{--gs:color-mix(in srgb,var(--g) 9%,transparent);margin:10px 0 2px;border-radius:18px;background:var(--gs);border:1px solid color-mix(in srgb,var(--g) 26%,transparent);
+  box-shadow:inset 4px 0 0 var(--g);padding:2px 6px 6px 8px;margin-inline:-8px}
+.ckgh{display:grid;grid-template-columns:24px 32px 32px minmax(0,1fr) auto 28px;gap:6px;align-items:center;padding:8px 0 4px}
+.ckgh input[type=text]{min-height:40px;padding:6px 10px;font-size:16px;font-weight:600;background:color-mix(in srgb,var(--g) 14%,var(--surface));border-color:transparent;color:var(--text)}
+.ckgcount{text-align:center;font-weight:700;font-size:17px;color:var(--g);min-width:28px;padding:0 4px}
+.ckgh .x{border:none;background:color-mix(in srgb,var(--g) 14%,var(--fill));color:var(--muted);font-size:16px;width:28px;height:28px;border-radius:50%;line-height:1;padding:0;min-height:0}
+.ckgh .x:disabled{opacity:.3}
+.ckgtog{width:24px;height:36px;border:none;background:none;padding:0;color:var(--g);display:grid;place-items:center;border-radius:8px}
+.ckgtog svg{width:14px;height:14px;transition:transform .25s ease}
+.ckgroup.fold .ckgtog svg{transform:rotate(-90deg)}
+.ckgsum{grid-column:2 / -1;display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;font-size:12.5px;color:var(--muted)}
+.ckgsum .ok{color:var(--ok);font-weight:600}
+.ckgcor{width:16px;height:16px;border-radius:50%;border:2px solid var(--surface);background:var(--g);padding:0;box-shadow:0 0 0 1px color-mix(in srgb,var(--g) 50%,transparent);flex:none}
+.ckgroup .ckrow{border-top-color:color-mix(in srgb,var(--g) 18%,transparent)}
+.ckgroup .ckgbody > .ckrow:first-child{border-top:.5px solid color-mix(in srgb,var(--g) 18%,transparent)}
+.ckgroup .ckrow input[type=text],.ckgroup .ckrow input[type=number]{background:color-mix(in srgb,var(--g) 10%,var(--surface));border-color:color-mix(in srgb,var(--g) 22%,transparent)}
+.ckgroup .ckrow.dragging{background:color-mix(in srgb,var(--g) 10%,var(--surface))}
+.ckgroup .ckrow input[type=checkbox]:checked{background:var(--g);box-shadow:0 4px 12px -4px color-mix(in srgb,var(--g) 70%,transparent)}
+.ckgroup .ckrow input[aria-label^="Entregue"]:checked,.ckgh input[aria-label^="Entregues"]:checked{background:var(--ok)}
+.ckgh input[type=checkbox]{appearance:none;-webkit-appearance:none;width:26px;height:26px;margin:0 auto;border-radius:8px;border:2px solid color-mix(in srgb,var(--g) 55%,var(--line));
+  background:var(--surface);display:grid;place-items:center;cursor:pointer;transition:background .15s ease,border-color .15s ease,transform .1s ease}
+.ckgh input[type=checkbox]::after{content:"";width:6px;height:11px;border:solid var(--surface);border-width:0 2.5px 2.5px 0;transform:translate(0,-1px) rotate(45deg);opacity:0}
+.ckgh input[type=checkbox]:checked{border-color:transparent;background:var(--g)}
+.ckgh input[type=checkbox]:checked::after{opacity:1}
+.ckgh input[type=checkbox]:disabled:not(:checked){opacity:.35;cursor:default}
+.ckgh input[type=checkbox].armed{box-shadow:0 0 0 4px color-mix(in srgb,var(--g) 40%,transparent);border-color:var(--g);animation:armed 1s ease-in-out infinite alternate}
+.ckgbody{display:flex;flex-direction:column}
+.ckgbody .empty{font-size:13px;padding:10px 0}
+.ckgadd{align-self:flex-start;font-size:13.5px;font-weight:600;color:var(--g);padding:8px 0 2px}
+.ckrow select.ckgsel{font:inherit;font-size:12.5px;font-weight:500;color:var(--accent);background-color:transparent;border:none;padding:2px 16px 2px 0;max-width:55%;cursor:pointer;min-height:0;height:auto;box-shadow:none;width:auto;field-sizing:content;background-position:calc(100% - 9px) 55%,calc(100% - 5px) 55%;background-size:4px 4px}
+.ckgroup .ckrow select.ckgsel{color:var(--g)}
+.ckgroup.fold{padding-bottom:6px}
+@media (prefers-reduced-motion:no-preference){.ckgbody{animation:ckg-in .3s ease-out}@keyframes ckg-in{from{opacity:0;transform:translateY(-4px)}}}
+@media (max-width:360px){.ckgh{grid-template-columns:20px 28px 28px minmax(0,1fr) auto 24px;gap:4px}.ckgroup{margin-inline:-6px;padding-inline:6px 4px}}
 #ckPerfis .chip{white-space:nowrap}
 #ckPerfis .chip.add{background:none;border:1px dashed var(--line);color:var(--accent)}
 @media (max-width:360px){.ckhead,.ckrow{grid-template-columns:20px 28px 28px minmax(0,1fr) 58px 24px;gap:4px}}
@@ -1014,7 +1049,7 @@ body.adm-viewer .adm-only{display:inline-flex!important}
       <div class="panel-head"><h2 id="ckTitle">Pajé</h2><button class="ghost" type="button" id="ckCopy">Copiar do dia anterior</button></div>
       <div class="ckhead" aria-hidden="true"><span></span><span>Conf.</span><span>Entr.</span><span>Entrega</span><span>Marmitas</span><span></span></div>
       <div id="ckRows"></div>
-      <button class="ghost" type="button" id="ckAdd" style="align-self:flex-start">+ Adicionar entrega</button>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="ghost" type="button" id="ckAdd">+ Adicionar entrega</button><button class="ghost" type="button" id="ckAddGrp">+ Novo grupo</button></div>
       <div class="trip" id="ckTrip">
         <div class="trip-times" id="ckTripTimes"></div>
         <div class="row">
@@ -1033,7 +1068,7 @@ body.adm-viewer .adm-only{display:inline-flex!important}
       </div>
       <div class="status" id="ckStatus" role="status"></div>
     </section>
-    <small class="muted" style="text-align:center">Arraste pela alça <b>⋮⋮</b> para mudar a ordem. Marque <b>Conf.</b> quando conferir e <b>Entr.</b> quando entregar: depois de marcadas, as caixas não desmarcam. Nas entregas com <b>✍ canhoto</b> (como a Habix), depois de iniciar a entrega toque em <b>Colher canhoto</b> (ou em <b>Entr.</b>) para pegar a assinatura de quem recebeu.</small>
+    <small class="muted" style="text-align:center">Arraste pela alça <b>⋮⋮</b> para mudar a ordem. Marque <b>Conf.</b> quando conferir e <b>Entr.</b> quando entregar: depois de marcadas, as caixas não desmarcam. Nas entregas com <b>✍ canhoto</b> (como a Habix), depois de iniciar a entrega toque em <b>Colher canhoto</b> (ou em <b>Entr.</b>) para pegar a assinatura de quem recebeu. Com <b>+ Novo grupo</b> você junta entregas com uma cor: a bolinha troca a cor, a seta minimiza e, no cabeçalho do grupo, <b>Conf.</b> e <b>Entr.</b> marcam todas de uma vez (toque duas vezes para confirmar).</small>
   </section>
 
   <!-- ===================== CUSTOS ===================== -->
@@ -2943,15 +2978,26 @@ body.adm-viewer .adm-only{display:inline-flex!important}
 
   // ================= CHECKLIST DE ENTREGAS PERSONALIZADAS =================
   const CK_DEFAULT = [{ id: "paje", nome: "Pajé" }, { id: "outros", nome: "Outros" }];
-  Object.assign(state, { ck: { day: todayIso(), perfil: "paje", perfis: CK_DEFAULT, docs: {}, dirty: {}, timer: null, unsub: null, unsub2: null, srv: {}, meta: {}, confirm: null, loaded: false } });
+  Object.assign(state, { ck: { day: todayIso(), perfil: "paje", perfis: CK_DEFAULT, docs: {}, grupos: {}, lastGrupos: {}, dirty: {}, timer: null, unsub: null, unsub2: null, srv: {}, meta: {}, confirm: null, gArm: null, loaded: false } });
   const ckId = (day, perfil) => `${day}__${perfil}`;
   const rid = () => Math.random().toString(36).slice(2, 9);
   const slugOf = s => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "perfil";
   const ckItens = () => state.ck.docs[state.ck.perfil] || [];
+  // ---------- grupos de entregas (nome + cor; podem ser minimizados) ----------
+  const CK_CORES = ["#7c3aed", "#2563eb", "#0d9488", "#16a34a", "#d97706", "#db2777"];
+  const ckGrupos = () => state.ck.grupos[state.ck.perfil] || [];
+  const ckFold = id => lsGet("ck.fold." + id, false);
+  // entregas sem grupo primeiro; depois cada grupo, na ordem dos grupos
+  function ckNorm(arr, grupos = ckGrupos()) {
+    const ids = new Set(grupos.map(g => g.id));
+    arr.forEach(x => { if (x.grupo && !ids.has(x.grupo)) delete x.grupo; });
+    return [...arr.filter(x => !x.grupo), ...grupos.flatMap(g => arr.filter(x => x.grupo === g.id))];
+  }
   const ckNome = id => (state.ck.perfis.find(p => p.id === id) || {}).nome || "Perfil";
   const ckClean = it => {
     const o = { id: it.id, nome: String(it.nome || ""), marmitas: Number(it.marmitas) || 0, conferida: !!it.conferida, entregue: !!it.entregue };
     if (it.canhoto !== undefined) o.canhoto = !!it.canhoto;
+    if (it.grupo) o.grupo = String(it.grupo);
     if (it.comprovante) o.comprovante = { id: String(it.comprovante.id), recebedor: String(it.comprovante.recebedor || ""), quantidade: Number(it.comprovante.quantidade) || 0,
       em: String(it.comprovante.em || ""), divergencia: !!it.comprovante.divergencia };
     return o;
@@ -2967,7 +3013,7 @@ body.adm-viewer .adm-only{display:inline-flex!important}
   async function ckSave() {
     const ck = state.ck, day = ck.day, pend = Object.keys(ck.dirty).filter(p => ck.dirty[p]);
     if (!pend.length || !state.db) return;
-    const writes = pend.map(p => [ckId(day, p), { data: day, perfil: p, itens: (ck.docs[p] || []).map(ckClean), atualizadoEm: new Date().toISOString() }]);
+    const writes = pend.map(p => [ckId(day, p), { data: day, perfil: p, itens: (ck.docs[p] || []).map(ckClean), grupos: (ck.grupos[p] || []).map(g => ({ id: g.id, nome: String(g.nome || ""), cor: g.cor })), atualizadoEm: new Date().toISOString() }]);
     pend.forEach(p => ck.dirty[p] = false);
     try {
       for (const [id, body] of writes) await state.db.collection("checklist").doc(id).set(body, { merge: true });
@@ -2981,7 +3027,7 @@ body.adm-viewer .adm-only{display:inline-flex!important}
     if (d === state.ck.day) return;
     ckSave();                       // grava o que estava pendente no dia que está saindo
     state.ck.unsub?.(); state.ck.unsub2?.();
-    Object.assign(state.ck, { day: d, docs: {}, dirty: {}, loaded: false, lastIncoming: null, srv: {}, meta: {}, confirm: null });
+    Object.assign(state.ck, { day: d, docs: {}, grupos: {}, lastGrupos: {}, gArm: null, dirty: {}, loaded: false, lastIncoming: null, srv: {}, meta: {}, confirm: null });
     clearTimeout(state.ck.timer);
     subCk(); renderAll();
   }
@@ -2991,7 +3037,10 @@ body.adm-viewer .adm-only{display:inline-flex!important}
     const ck = state.ck;
     if (!ck.lastIncoming || ck.dragging) return;
     if ($("ckRows").contains(document.activeElement)) return;
-    state.ck.perfis.forEach(pf => { if (!ck.dirty[pf.id]) ck.docs[pf.id] = (ck.lastIncoming[pf.id] || []).map(it => ({ ...it })); });
+    state.ck.perfis.forEach(pf => { if (!ck.dirty[pf.id]) {
+      ck.grupos[pf.id] = (ck.lastGrupos[pf.id] || []).map(g => ({ ...g }));
+      ck.docs[pf.id] = ckNorm((ck.lastIncoming[pf.id] || []).map(it => ({ ...it })), ck.grupos[pf.id]);
+    } });
     renderAll();
   }
   function subCk() {
@@ -2999,13 +3048,13 @@ body.adm-viewer .adm-only{display:inline-flex!important}
     const day = state.ck.day;
     state.ck.unsub = state.db.collection("checklist").where("data", "==", day).onSnapshot(s => {
       if (day !== state.ck.day) return;
-      const incoming = {}, meta = {};
+      const incoming = {}, meta = {}, grupos = {};
       s.docs.forEach(d => { const x = d.data(); if (x.perfil) {
-        incoming[x.perfil] = x.itens || [];
+        incoming[x.perfil] = x.itens || []; grupos[x.perfil] = x.grupos || [];
         meta[x.perfil] = { inicio: x.inicio || "", fim: x.fim || "", inicioSrv: toIso(x.inicioSrv), fimSrv: toIso(x.fimSrv) };
       } });
       state.ck.meta = meta;
-      state.ck.lastIncoming = incoming; state.ck.loaded = true;
+      state.ck.lastIncoming = incoming; state.ck.lastGrupos = grupos; state.ck.loaded = true;
       ckApply();
     }, () => { state.ck.loaded = true; setStatus("ckStatus", "Não foi possível carregar a lista.", true); });
     // horário que o servidor registrou em cada canhoto do dia (vale mais do que o relógio do celular)
@@ -3058,7 +3107,7 @@ body.adm-viewer .adm-only{display:inline-flex!important}
     else hint = faltaConf ? `Faltam ${faltaConf} ${faltaConf === 1 ? "entrega" : "entregas"} para conferir antes de iniciar. A marcação Entr. só libera depois de iniciar.` : "Tudo conferido. Pode iniciar a entrega.";
     $("ckTripHint").textContent = hint;
     // travada depois de finalizar
-    $("ckAdd").disabled = ckTravada(); $("ckCopy").disabled = ckTravada();
+    $("ckAdd").disabled = ckTravada(); $("ckAddGrp").disabled = ckTravada(); $("ckCopy").disabled = ckTravada();
   }
   // um toque arma o botão por 4 segundos; o segundo toque confirma (o horário não pode ser desfeito)
   async function ckTripAcao(tipo) {
@@ -3088,8 +3137,9 @@ body.adm-viewer .adm-only{display:inline-flex!important}
   function ckMove(from, to) {
     const arr = [...ckItens()];
     if (ckTravada() || from === to || to < 0 || to >= arr.length) return;
-    const [x] = arr.splice(from, 1); arr.splice(to, 0, x);
-    state.ck.docs[state.ck.perfil] = arr;
+    const alvo = arr[to], [x] = arr.splice(from, 1); arr.splice(to, 0, x);
+    if (alvo.grupo) x.grupo = alvo.grupo; else delete x.grupo;
+    state.ck.docs[state.ck.perfil] = ckNorm(arr);
     ckChange(true);
   }
   // arrastar pela alça (dedo ou mouse): a linha segue o ponteiro e as outras abrem espaço
@@ -3123,7 +3173,7 @@ body.adm-viewer .adm-only{display:inline-flex!important}
       rowEl.classList.remove("dragging");
       document.body.classList.remove("ck-dragging");
       state.ck.dragging = false;
-      ckMove(from, to);
+      ckMove(+rows[from].dataset.i, +rows[to].dataset.i);
       renderCk();
     };
     grip.addEventListener("pointermove", move);
@@ -3140,7 +3190,7 @@ body.adm-viewer .adm-only{display:inline-flex!important}
       const i = ckItens().indexOf(it), j = i + (ev.key === "ArrowUp" ? -1 : 1);
       if (j < 0 || j >= ckItens().length) return;
       ckMove(i, j); renderCk();
-      $("ckRows").children[j]?.querySelector(".grip")?.focus();
+      $("ckRows").querySelector(`.ckrow[data-id="${it.id}"] .grip`)?.focus();
     };
     // caixas só marcam: depois de marcada, a caixa trava
     const conf = el("input", { type: "checkbox", "aria-label": it.conferida ? "Conferida (já marcada)" : "Conferida" });
@@ -3196,12 +3246,25 @@ body.adm-viewer .adm-only{display:inline-flex!important}
       } else {
         sub.append(el("button", { type: "button", class: "linkbtn", onclick: () => { it.canhoto = true; ckChange(true); fillSub(); } }, "+ Exigir canhoto"));
       }
+      // mover para um grupo
+      const gs = ckGrupos();
+      if (gs.length && !ckTravada()) {
+        const sel = el("select", { class: "ckgsel", "aria-label": `Grupo de ${it.nome || "entrega"}` },
+          el("option", { value: "" }, "Sem grupo"), ...gs.map(g => el("option", { value: g.id }, g.nome || "Grupo")));
+        sel.value = it.grupo || "";
+        sel.onchange = () => {
+          if (sel.value) it.grupo = sel.value; else delete it.grupo;
+          if (sel.value) lsSet("ck.fold." + sel.value, false);
+          state.ck.docs[state.ck.perfil] = ckNorm([...ckItens()]); ckChange(true); renderCk();
+        };
+        sub.append(sel);
+      }
     };
     fillSub();
     // depois do canhoto, o registro trava: nome, quantidade e remoção
     if (it.comprovante) { nome.readOnly = true; marm.readOnly = true; del.disabled = true; del.title = "Entrega com canhoto não pode ser removida"; }
     if (ckTravada()) { nome.readOnly = true; marm.readOnly = true; del.disabled = true; grip.disabled = true; del.title = "Entrega finalizada: lista travada"; }
-    const row = el("div", { class: "ckrow" + (it.entregue ? " done" : "") }, grip, conf, ent, nome, marm, del, sub);
+    const row = el("div", { class: "ckrow" + (it.entregue ? " done" : ""), "data-id": it.id }, grip, conf, ent, nome, marm, del, sub);
     grip.addEventListener("pointerdown", e => ckDragStart(e, row, grip));
     return row;
   }
@@ -3220,8 +3283,78 @@ body.adm-viewer .adm-only{display:inline-flex!important}
     const itens = ckItens();
     if (!ck.loaded) box.append(el("div", { class: "empty loading" }, "Carregando…"));
     else if (!itens.length) box.append(el("div", { class: "empty" }, "Nenhuma entrega nesta lista. Toque em + Adicionar entrega."));
-    itens.forEach(it => box.append(ckRow(it)));
+    const idx = new Map(itens.map((x, i) => [x, i]));
+    const linha = it => { const r = ckRow(it); r.dataset.i = idx.get(it); return r; };
+    itens.filter(x => !x.grupo).forEach(it => box.append(linha(it)));
+    ckGrupos().forEach(g => box.append(ckGroupBox(g, itens.filter(x => x.grupo === g.id), linha)));
     ckTotals();
+  }
+  // Marca todas as entregas do grupo (1º toque arma, 2º confirma: as caixas não desmarcam)
+  function ckGroupMark(g, tipo, box) {
+    const ck = state.ck, its = ckItens().filter(x => x.grupo === g.id && x.nome.trim()), key = g.id + ":" + tipo;
+    const alvo = tipo === "conf" ? its.filter(x => !x.conferida) : its.filter(x => x.conferida && !x.entregue && !(x.canhoto && !x.comprovante));
+    if (!alvo.length) { renderCk(); return; }
+    if (ck.gArm !== key) {
+      ck.gArm = key; renderCk();
+      setStatus("ckStatus", `Toque de novo para marcar ${plural(alvo.length, "entrega", "entregas")} de “${g.nome || "Grupo"}” como ${tipo === "conf" ? "conferidas" : "entregues"}.`);
+      setTimeout(() => { if (ck.gArm === key) { ck.gArm = null; renderCk(); } }, 4000);
+      return;
+    }
+    ck.gArm = null;
+    alvo.forEach(x => { if (tipo === "conf") x.conferida = true; else x.entregue = true; });
+    const presos = tipo === "ent" ? its.filter(x => x.canhoto && !x.comprovante && !x.entregue).length : 0;
+    ckChange(true); renderCk();
+    setStatus("ckStatus", `${plural(alvo.length, "entrega", "entregas")} de “${g.nome || "Grupo"}” ${tipo === "conf" ? "conferidas" : "entregues"}.` +
+      (presos ? ` ${plural(presos, "entrega precisa", "entregas precisam")} do canhoto: abra o grupo e toque em Entr.` : ""));
+  }
+  function ckGroupBox(g, its, linha) {
+    const ck = state.ck, trav = ckTravada(), fold = ckFold(g.id), nomeados = its.filter(x => x.nome.trim());
+    const n = nomeados.length, marm = sum(nomeados, x => x.marmitas), conf = nomeados.filter(x => x.conferida).length, ent = nomeados.filter(x => x.entregue).length;
+    const box = el("div", { class: "ckgroup" + (fold ? " fold" : ""), style: `--g:${g.cor || CK_CORES[0]}` });
+    const tog = el("button", { type: "button", class: "ckgtog", "aria-expanded": String(!fold), "aria-label": fold ? `Abrir grupo ${g.nome}` : `Minimizar grupo ${g.nome}`,
+      onclick: () => { lsSet("ck.fold." + g.id, !fold); renderCk(); } });
+    tog.innerHTML = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const caixa = (tipo, label) => {
+      const feito = tipo === "conf" ? n > 0 && conf === n : n > 0 && ent === n;
+      const pode = tipo === "conf" ? n > 0 && conf < n : !!ckIni() && ent < n && nomeados.some(x => x.conferida && !x.entregue && !(x.canhoto && !x.comprovante));
+      const c = el("input", { type: "checkbox", "aria-label": `${label} — todas do grupo ${g.nome || ""}` });
+      c.checked = feito; c.disabled = feito || !pode || trav;
+      if (ck.gArm === g.id + ":" + tipo) c.classList.add("armed");
+      if (tipo === "ent" && !ckIni() && !feito) c.title = "Inicie a entrega para marcar como entregue";
+      c.onchange = () => { c.checked = false; ckGroupMark(g, tipo, box); };
+      return c;
+    };
+    const nome = el("input", { type: "text", value: g.nome || "", placeholder: "Nome do grupo", "aria-label": "Nome do grupo", autocomplete: "off" });
+    nome.readOnly = trav;
+    nome.oninput = () => { g.nome = nome.value; ckChange(false); };
+    nome.onblur = () => ckChange(true);
+    const cor = el("button", { type: "button", class: "ckgcor", "aria-label": "Trocar a cor do grupo", title: "Trocar a cor", onclick: () => {
+      g.cor = CK_CORES[(CK_CORES.indexOf(g.cor) + 1) % CK_CORES.length]; ckChange(true); renderCk(); } });
+    cor.disabled = trav;
+    const del = el("button", { type: "button", class: "x", "aria-label": `Desfazer o grupo ${g.nome || ""}`, title: "Desfazer o grupo (as entregas continuam na lista)", onclick: () => {
+      ck.grupos[ck.perfil] = ckGrupos().filter(x => x !== g);
+      ck.docs[ck.perfil] = ckNorm([...ckItens()]); ckChange(true); renderCk();
+    } }, "×");
+    del.disabled = trav;
+    const resumo = el("div", { class: "ckgsum" }, cor,
+      el("span", {}, `${plural(n, "entrega", "entregas")} · ${plural(marm, "marmita", "marmitas")}`),
+      el("span", { class: conf === n && n ? "ok" : "" }, `Conf. ${conf}/${n}`),
+      el("span", { class: ent === n && n ? "ok" : "" }, `Entr. ${ent}/${n}`));
+    box.append(el("div", { class: "ckgh" }, tog, caixa("conf", "Conferidas"), caixa("ent", "Entregues"), nome,
+      el("span", { class: "ckgcount num" }, String(marm)), del, resumo));
+    if (!fold) {
+      const corpo = el("div", { class: "ckgbody" });
+      its.forEach(it => corpo.append(linha(it)));
+      if (!its.length) corpo.append(el("div", { class: "empty" }, "Grupo vazio. Adicione uma entrega abaixo ou mova uma entrega para cá."));
+      const add = el("button", { type: "button", class: "linkbtn ckgadd", onclick: () => {
+        const novo = { id: rid(), nome: "", marmitas: 0, conferida: false, entregue: false, grupo: g.id };
+        ck.docs[ck.perfil] = ckNorm([...ckItens(), novo]); ckChange(true); renderCk();
+        $("ckRows").querySelector(`.ckrow[data-id="${novo.id}"] input[type=text]`)?.focus();
+      } }, "+ Entrega neste grupo");
+      add.disabled = trav;
+      corpo.append(add); box.append(corpo);
+    }
+    return box;
   }
 
   $("ckPrev").onclick = () => setCkDay(addDays(state.ck.day, -1));
@@ -3229,9 +3362,19 @@ body.adm-viewer .adm-only{display:inline-flex!important}
   $("ckDate").onchange = e => e.target.value && setCkDay(e.target.value);
   $("ckAdd").onclick = () => {
     if (ckTravada()) return;
-    state.ck.docs[state.ck.perfil] = [...ckItens(), { id: rid(), nome: "", marmitas: 0, conferida: false, entregue: false }];
+    const novo = { id: rid(), nome: "", marmitas: 0, conferida: false, entregue: false };
+    state.ck.docs[state.ck.perfil] = ckNorm([...ckItens(), novo]);
     ckChange(true); renderCk();
-    $("ckRows").lastElementChild?.querySelector("input[type=text]")?.focus();
+    $("ckRows").querySelector(`.ckrow[data-id="${novo.id}"] input[type=text]`)?.focus();
+  };
+  $("ckAddGrp").onclick = () => {
+    if (ckTravada()) return;
+    const ck = state.ck, gs = ckGrupos();
+    const g = { id: "g" + rid(), nome: `Grupo ${gs.length + 1}`, cor: CK_CORES[gs.length % CK_CORES.length] };
+    ck.grupos[ck.perfil] = [...gs, g];
+    ckChange(true); renderCk();
+    const inp = $("ckRows").querySelector(".ckgroup:last-child .ckgh input[type=text]"); if (inp) { inp.focus(); inp.select(); }
+    setStatus("ckStatus", "Grupo criado. Use “+ Entrega neste grupo” ou escolha o grupo embaixo de cada entrega. Também dá para arrastar.");
   };
   $("ckCopy").onclick = async () => {
     if (ckTravada()) return;
@@ -3239,8 +3382,9 @@ body.adm-viewer .adm-only{display:inline-flex!important}
     try {
       const s = await state.db.collection("checklist").doc(ckId(prev, p)).get();
       if (!s.exists) { setStatus("ckStatus", `Não há lista de ${fmtDate(prev)} para copiar.`, true); return; }
-      state.ck.docs[p] = (s.data().itens || []).map(it => ({ id: rid(), nome: it.nome, marmitas: it.marmitas || 0, conferida: false, entregue: false,
-        canhoto: it.canhoto !== undefined ? it.canhoto : (CN_RE.test(it.nome) ? true : undefined) }));
+      state.ck.grupos[p] = (s.data().grupos || []).map(g => ({ id: g.id, nome: g.nome || "", cor: g.cor || CK_CORES[0] }));
+      state.ck.docs[p] = ckNorm((s.data().itens || []).map(it => ({ id: rid(), nome: it.nome, marmitas: it.marmitas || 0, conferida: false, entregue: false,
+        canhoto: it.canhoto !== undefined ? it.canhoto : (CN_RE.test(it.nome) ? true : undefined), ...(it.grupo ? { grupo: it.grupo } : {}) })), state.ck.grupos[p]);
       ckChange(true); renderCk();
       setStatus("ckStatus", `Entregas copiadas de ${fmtDate(prev)}. Confira e marque o que foi feito.`);
     } catch { setStatus("ckStatus", "Não foi possível copiar. Tente de novo.", true); }
