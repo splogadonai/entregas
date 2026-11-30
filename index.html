@@ -809,7 +809,10 @@ body.adm-viewer .adm-only{display:inline-flex!important}
 .alm-cam{position:relative;width:100%;max-width:340px;aspect-ratio:3/4;margin:0 auto;border-radius:22px;overflow:hidden;background:#0b0618}
 .alm-cam[hidden]{display:none}
 .alm-video{width:100%;height:100%;object-fit:cover;display:block}
-.alm-video.mirror{transform:scaleX(-1)}
+.alm-cam{container-type:size}
+.alm-video.deitado{position:absolute;top:50%;left:50%;width:100cqh;height:100cqw;max-width:none}
+.alm-swap.alm-rot{right:auto;left:10px}
+.tt-cam .alm-swap.alm-rot{left:12px;right:auto}
 .alm-swap{position:absolute;top:10px;right:10px;z-index:2;display:flex;align-items:center;gap:6px;padding:7px 11px;border-radius:99px;border:1px solid rgba(255,255,255,.35);background:rgba(11,6,24,.55);color:#fff;font-size:12.5px;font-weight:600;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .alm-swap svg{width:18px;height:18px}
 .tt-cam .alm-swap{top:12px;right:12px}
@@ -4179,17 +4182,46 @@ body.totem-on{overflow:hidden}
       await f.tf.ready();
       const M = `${FACE_URL}/model/`;
       await Promise.all([f.nets.tinyFaceDetector.load(M), f.nets.faceLandmark68TinyNet.load(M), f.nets.faceRecognitionNet.load(M)]);
+      // aquece: a 1ª leitura prepara a placa de vídeo (é a mais lenta); fazendo aqui, a câmera já abre rápida
+      try {
+        const c = document.createElement("canvas"); c.width = c.height = 160; c.getContext("2d").fillRect(0, 0, 160, 160);
+        await f.detectSingleFace(c, new f.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 }));
+        await f.computeFaceDescriptor(c);
+      } catch {}
       return f;
     }).catch(e => { alm.lib = null; throw e; });
     return alm.lib;
   }
-  async function almDetect(f, video, size = 256) {
-    const r = await f.detectSingleFace(video, new f.TinyFaceDetectorOptions({ inputSize: size, scoreThreshold: 0.5 })).withFaceLandmarks(true).withFaceDescriptor();
+  // imagem que vai para o reconhecimento: o próprio vídeo, ou uma cópia girada quando a câmera entrega a imagem deitada
+  function almFonte(video) {
+    const rot = +video.dataset.rot || 0, w = video.videoWidth, h = video.videoHeight;
+    if (!rot || !w) return video;
+    const c = video._cv || (video._cv = document.createElement("canvas")), x = c.getContext("2d"), deitado = rot % 180 !== 0;
+    c.width = deitado ? h : w; c.height = deitado ? w : h;
+    x.setTransform(1, 0, 0, 1, 0, 0); x.translate(c.width / 2, c.height / 2); x.rotate(rot * Math.PI / 180); x.drawImage(video, -w / 2, -h / 2);
+    return c;
+  }
+  // acha o rosto e os pontos (rápido). O código do rosto (a parte pesada) só é calculado se o rosto tiver ao menos minW px.
+  async function almDetect(f, video, size = 224, minW = 0) {
+    if (!video.videoWidth) return null;
+    const fonte = almFonte(video);
+    const r = await f.detectSingleFace(fonte, new f.TinyFaceDetectorOptions({ inputSize: size, scoreThreshold: 0.5 })).withFaceLandmarks(true);
     if (!r) return null;
     const lm = r.landmarks, mid = pts => pts.reduce((a, p) => ({ x: a.x + p.x / pts.length, y: a.y + p.y / pts.length }), { x: 0, y: 0 });
     const le = mid(lm.getLeftEye()), re = mid(lm.getRightEye()), nose = lm.getNose()[3];
     const yaw = (nose.x - (le.x + re.x) / 2) / Math.max(1, Math.abs(re.x - le.x));       // ~0 de frente; muda ao virar o rosto
-    return { desc: r.descriptor, yaw, w: r.detection.box.width, score: r.detection.score };
+    const getDesc = async () => { const [face] = await f.extractFaces(fonte, [r.alignedRect]); return f.computeFaceDescriptor(face); };
+    const w = r.detection.box.width;
+    return { desc: w >= minW ? await getDesc() : null, getDesc, yaw, w, score: r.detection.score };
+  }
+  // carrega o reconhecimento por trás, sem travar a tela (quando o aparelho estiver livre)
+  const almPreload = () => (window.requestIdleCallback || (fn => setTimeout(fn, 600)))(() => almLib().catch(() => {}));
+  // giro da imagem (0, 90, 180, 270), guardado no aparelho para cada câmera
+  const almRotKey = facing => `alm.rot.${facing === "environment" ? "tras" : "frente"}`;
+  function almAplicaGiro(video) {
+    const rot = +video.dataset.rot || 0, mir = video.dataset.mirror === "1";
+    video.classList.toggle("deitado", rot % 180 !== 0);
+    video.style.transform = `${rot % 180 ? "translate(-50%,-50%) " : ""}rotate(${rot}deg)${mir ? " scaleX(-1)" : ""}`;
   }
   // facing: "environment" (câmera de trás) ou "user" (câmera da frente). Só a da frente aparece espelhada.
   async function almCamera(video, facing = "user") {
@@ -4201,9 +4233,13 @@ body.totem-on{overflow:hidden}
       st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });   // aparelho com uma câmera só
     }
     const real = st.getVideoTracks()[0]?.getSettings?.().facingMode || facing;
-    video.classList.toggle("mirror", real !== "environment");
+    video.dataset.mirror = real !== "environment" ? "1" : "0";
+    video.dataset.rot = String(lsGet(almRotKey(facing), 0));
+    video.dataset.facing = facing;
+    almAplicaGiro(video);
     video.srcObject = st; video.muted = true; video.playsInline = true; video.setAttribute("playsinline", "");
     await video.play().catch(() => {});
+    for (let i = 0; i < 40 && !video.videoWidth; i++) await new Promise(z => setTimeout(z, 75));   // espera a 1ª imagem
     return () => st.getTracks().forEach(t => t.stop());
   }
   // botão para trocar entre a câmera da frente e a de trás (a escolha fica guardada no aparelho)
@@ -4211,6 +4247,16 @@ body.totem-on{overflow:hidden}
     const b = el("button", { type: "button", class: "alm-swap", "aria-label": "Trocar câmera (frente/trás)", title: "Trocar câmera" });
     b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5h2.5L8 6.5h8l1.5 2H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9.5a1 1 0 0 1 1-1z"/><path d="M9 13.2a3 3 0 0 1 5.2-2"/><path d="M15 12.8a3 3 0 0 1-5.2 2"/><path d="M14.4 9.6v1.8h-1.8M9.6 16.4v-1.8h1.8"/></svg><span>Trocar câmera</span>';
     b.onclick = () => { const novo = lsGet(chave, padrao) === "user" ? "environment" : "user"; lsSet(chave, novo); aoTrocar(novo); };
+    return b;
+  }
+  // botão para girar a imagem quando a câmera do aparelho entrega a imagem deitada
+  function almGiraBtn(video) {
+    const b = el("button", { type: "button", class: "alm-swap alm-rot", "aria-label": "Girar a imagem da câmera", title: "Girar imagem" });
+    b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg><span>Girar imagem</span>';
+    b.onclick = () => {
+      const rot = ((+video.dataset.rot || 0) + 90) % 360;
+      video.dataset.rot = String(rot); lsSet(almRotKey(video.dataset.facing || "user"), rot); almAplicaGiro(video);
+    };
     return b;
   }
   const almErroCam = e => e && e.message === "lib" ? "Não foi possível carregar o reconhecimento facial. Verifique a internet (só é preciso na primeira vez)."
@@ -4280,7 +4326,8 @@ body.totem-on{overflow:hidden}
         lado = novo; if (!rodando) return;
         try { stopCam?.(); stopCam = await almCamera(video, lado); } catch (e) { stx(st, almErroCam(e), true); }
       });
-      const cam = el("div", { class: "alm-cam", hidden: "" }, video, el("div", { class: "alm-oval" }), guia, troca);
+      const cam = el("div", { class: "alm-cam", hidden: "" }, video, el("div", { class: "alm-oval" }), guia, troca, almGiraBtn(video));
+      almPreload();
       const temRosto = () => amostras.length === 3 || (!novo && (d.rosto || []).length);
       const ler = el("button", { type: "button", class: "ghost" }, novo || !(d.rosto || []).length ? "Ler rosto" : "Ler o rosto de novo");
       const salvar = el("button", { type: "button", class: "primary" }, novo ? "Salvar cadastro" : "Salvar alterações");
@@ -4294,14 +4341,26 @@ body.totem-on{overflow:hidden}
         try {
           guia.textContent = "Carregando o reconhecimento…";
           const f = await almLib(); stopCam = await almCamera(video, lado);
-          const passos = ["Rosto de frente para a câmera", "Peça para virar um pouco o rosto para um lado", "Agora um pouco para o outro lado"];
+          const passos = ["Rosto de frente para a câmera", "Vire um pouco o rosto para um lado", "Agora um pouco para o outro lado"];
+          const espera = ms => new Promise(z => setTimeout(z, ms));
+          const t0 = Date.now(); let ult = 0, yaws = [];
+          guia.textContent = passos[0];
           while (rodando && amostras.length < 3) {
-            guia.textContent = passos[amostras.length];
-            const r = await almDetect(f, video, 320);
-            if (r && r.w > 70 && r.score > 0.6 && (!amostras.length || faceDist(r.desc, amostras[0]) < 0.45)) {
-              amostras.push(r.desc); pinta(); almTick(); navigator.vibrate?.(30);
-              await new Promise(z => setTimeout(z, 700));
-            } else await new Promise(z => setTimeout(z, 120));
+            if (Date.now() - t0 > 30000) { stx(st, "Não deu para ler o rosto. Melhore a luz, aproxime o rosto e toque em “Ler rosto” de novo. Se a imagem estiver deitada, toque em “Girar imagem”.", true); break; }
+            let r = null;
+            try { r = await almDetect(f, video, 224, Infinity); } catch { r = null; }
+            if (!rodando) break;
+            const n = amostras.length;
+            if (!r) { guia.textContent = Date.now() - t0 > 6000 ? "Não achei o rosto. Imagem deitada? Toque em “Girar imagem”" : passos[n]; await espera(60); continue; }
+            if (r.w < 60) { guia.textContent = "Chegue um pouco mais perto"; await espera(60); continue; }
+            guia.textContent = passos[n];
+            // 2ª e 3ª leitura: espera o rosto virar um pouco (ou aceita depois de 1,5 s, para nunca travar)
+            const desde = Date.now() - ult, virou = !n || yaws.every(y => Math.abs(r.yaw - y) > 0.08);
+            if (n && (desde < 350 || (!virou && desde < 1500))) { await espera(40); continue; }
+            let desc = null;
+            try { desc = await r.getDesc(); } catch { desc = null; }
+            if (!desc || (n && faceDist(desc, amostras[0]) > 0.6)) { await espera(60); continue; }
+            amostras.push(desc); yaws.push(r.yaw); ult = Date.now(); pinta(); almTick(); navigator.vibrate?.(30);
           }
           if (amostras.length === 3) {
             guia.textContent = "✓ Rosto lido"; almBeep(true);
@@ -4402,7 +4461,7 @@ body.totem-on{overflow:hidden}
     const box = el("div", { class: "alm-totem", role: "dialog", "aria-modal": "true", "aria-label": "Check-in do almoço" },
       el("div", { class: "tt-top" }, el("div", {}, el("span", { class: "logo" }, "SPLOG/Adonai", el("i", { "aria-hidden": "true" })), el("small", {}, "Check-in do almoço")), relogio, sair),
       el("div", { class: "tt-stage" }, el("div", { class: "alm-cam tt-cam" }, video, el("div", { class: "alm-oval" }),
-        almTrocaBtn("alm.camTotem", "user", async novo => { if (!totem) return; try { totem.stop?.(); totem.stop = await almCamera(video, novo); } catch (e) { diz("Câmera indisponível", almErroCam(e), "bad"); } })), msg),
+        almTrocaBtn("alm.camTotem", "user", async novo => { if (!totem) return; try { totem.stop?.(); totem.stop = await almCamera(video, novo); } catch (e) { diz("Câmera indisponível", almErroCam(e), "bad"); } }), almGiraBtn(video)), msg),
       el("div", { class: "tt-side" }, cont, ult));
     document.body.append(box); document.body.classList.add("sheet-open", "totem-on");
     totem = { box, msg, cont, ult, stop: null, on: true, lock: null, tick: null };
@@ -4436,7 +4495,7 @@ body.totem-on{overflow:hidden}
       const agora = Date.now();
       if (agora < pausa) { await new Promise(z => setTimeout(z, 150)); continue; }
       let r = null;
-      try { r = await almDetect(f, video, 256); } catch { r = null; }
+      try { r = await almDetect(f, video, 224, 80); } catch { r = null; }
       if (!totem) break;
       if (!r || r.w < 80) {
         if (cand && agora - since > 2500) cand = null;
@@ -4512,7 +4571,7 @@ body.totem-on{overflow:hidden}
 
   // ---------- tela Almoço ----------
   function renderAdmAlmoco() {
-    almSubDia();
+    almSubDia(); almPreload();
     const body = $("almBody"); body.textContent = "";
     const t = todayIso(), d = parse(alm.day);
     const nav = el("div", { class: "switch" },
