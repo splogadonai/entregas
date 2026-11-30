@@ -791,7 +791,13 @@ body.adm-viewer .adm-only{display:inline-flex!important}
 .alm-list{display:flex;flex-direction:column}
 .alm-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:.5px solid var(--sep);text-align:left;width:100%;background:none;border-left:0;border-right:0;border-bottom:0;color:inherit;font:inherit}
 .alm-row:first-child{border-top:0}
-.alm-quem .alm-list{max-height:none}
+.alm-quem-body{display:flex;flex-direction:column;gap:14px}
+.alm-emp-blk{border:1px solid var(--sep);border-radius:16px;padding:4px 12px 2px;background:color-mix(in srgb,var(--fill) 40%,transparent)}
+.alm-emp-head{display:flex;align-items:center;gap:10px;padding:8px 0 6px;border-bottom:.5px solid var(--sep)}
+.alm-emp-head b{flex:1;min-width:0;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.alm-emp-head .num{font-weight:600;color:var(--accent)}
+.alm-emp-head .linkbtn{font-size:13px;font-weight:600;padding:2px 0}
+.alm-emp-blk .alm-row:first-child{border-top:0}
 .alm-row .t{flex:1;min-width:0;display:flex;flex-direction:column}
 .alm-row .t small{color:var(--muted);font-size:12.5px}
 .alm-row .t b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -803,7 +809,11 @@ body.adm-viewer .adm-only{display:inline-flex!important}
 .alm-check input{width:22px;height:22px;flex:none;margin-top:1px;accent-color:var(--accent)}
 .alm-cam{position:relative;width:100%;max-width:340px;aspect-ratio:3/4;margin:0 auto;border-radius:22px;overflow:hidden;background:#0b0618}
 .alm-cam[hidden]{display:none}
-.alm-video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block}
+.alm-video{width:100%;height:100%;object-fit:cover;display:block}
+.alm-video.mirror{transform:scaleX(-1)}
+.alm-swap{position:absolute;top:10px;right:10px;z-index:2;display:flex;align-items:center;gap:6px;padding:7px 11px;border-radius:99px;border:1px solid rgba(255,255,255,.35);background:rgba(11,6,24,.55);color:#fff;font-size:12.5px;font-weight:600;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.alm-swap svg{width:18px;height:18px}
+.tt-cam .alm-swap{top:12px;right:12px}
 .alm-oval{position:absolute;inset:14% 18% 18%;border-radius:50%;border:3px solid rgba(255,255,255,.85);box-shadow:0 0 0 999px rgba(11,6,24,.35)}
 .alm-guia{position:absolute;left:0;right:0;bottom:10px;text-align:center;color:#fff;font-weight:600;font-size:15px;text-shadow:0 1px 6px rgba(0,0,0,.6);padding:0 12px}
 .alm-rosto{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
@@ -4125,7 +4135,7 @@ body.totem-on{overflow:hidden}
         el("p", { class: "note", style: "margin:0" }, "Resumo por perfil, entregas por dia com início, fim e duração, e o detalhe de cada entrega com o canhoto. O checklist não tem valores."))),
       admCard("Almoço", el("div", { class: "rep-card" },
         el("div", { class: "sum" }, el("span", { class: "pill lg rel" }, plural(alm.pessoas.length, "pessoa cadastrada", "pessoas cadastradas")), el("span", { class: "pill lg" }, plural(almEmpresas().length, "empresa", "empresas"))),
-        el("div", { class: "adm-actions" }, btn("Baixar relatório (PDF)", "primary", almPdf), btn("Baixar planilha", "ghost", almCsv)),
+        el("div", { class: "adm-actions" }, btn("Baixar relatório (PDF)", "primary", () => almPdf()), btn("Baixar planilha", "ghost", () => almCsv())),
         el("p", { class: "note", style: "margin:0" }, "Quem almoçou no mês: resumo por empresa, dias de cada pessoa, todos os registros com horário e os registros manuais com o motivo."))));
     body.append(grid, el("div", { class: "status", id: "admRepStatus", role: "status" }));
   }
@@ -4182,12 +4192,27 @@ body.totem-on{overflow:hidden}
     const yaw = (nose.x - (le.x + re.x) / 2) / Math.max(1, Math.abs(re.x - le.x));       // ~0 de frente; muda ao virar o rosto
     return { desc: r.descriptor, yaw, w: r.detection.box.width, score: r.detection.score };
   }
-  async function almCamera(video) {
+  // facing: "environment" (câmera de trás) ou "user" (câmera da frente). Só a da frente aparece espelhada.
+  async function almCamera(video, facing = "user") {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("sem-camera");
-    const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+    let st;
+    try { st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: facing }, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }); }
+    catch (e) {
+      if (e && (e.name === "NotAllowedError" || e.name === "SecurityError")) throw e;
+      st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });   // aparelho com uma câmera só
+    }
+    const real = st.getVideoTracks()[0]?.getSettings?.().facingMode || facing;
+    video.classList.toggle("mirror", real !== "environment");
     video.srcObject = st; video.muted = true; video.playsInline = true; video.setAttribute("playsinline", "");
     await video.play().catch(() => {});
     return () => st.getTracks().forEach(t => t.stop());
+  }
+  // botão para trocar entre a câmera da frente e a de trás (a escolha fica guardada no aparelho)
+  function almTrocaBtn(chave, padrao, aoTrocar) {
+    const b = el("button", { type: "button", class: "alm-swap", "aria-label": "Trocar câmera (frente/trás)", title: "Trocar câmera" });
+    b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5h2.5L8 6.5h8l1.5 2H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9.5a1 1 0 0 1 1-1z"/><path d="M9 13.2a3 3 0 0 1 5.2-2"/><path d="M15 12.8a3 3 0 0 1-5.2 2"/><path d="M14.4 9.6v1.8h-1.8M9.6 16.4v-1.8h1.8"/></svg><span>Trocar câmera</span>';
+    b.onclick = () => { const novo = lsGet(chave, padrao) === "user" ? "environment" : "user"; lsSet(chave, novo); aoTrocar(novo); };
+    return b;
   }
   const almErroCam = e => e && e.message === "lib" ? "Não foi possível carregar o reconhecimento facial. Verifique a internet (só é preciso na primeira vez)."
     : e && (e.name === "NotAllowedError" || e.name === "SecurityError") ? "A câmera foi bloqueada. Libere o acesso à câmera nas permissões do navegador."
@@ -4251,7 +4276,12 @@ body.totem-on{overflow:hidden}
       const video = el("video", { class: "alm-video", autoplay: "", muted: "", playsinline: "" });
       const guia = el("div", { class: "alm-guia" }, "Toque em “Ler rosto”");
       const dots = el("div", { class: "alm-dots" }, ...[0, 1, 2].map(() => el("i")));
-      const cam = el("div", { class: "alm-cam", hidden: "" }, video, el("div", { class: "alm-oval" }), guia);
+      let lado = lsGet("alm.camCad", "environment");
+      const troca = almTrocaBtn("alm.camCad", "environment", async novo => {
+        lado = novo; if (!rodando) return;
+        try { stopCam?.(); stopCam = await almCamera(video, lado); } catch (e) { stx(st, almErroCam(e), true); }
+      });
+      const cam = el("div", { class: "alm-cam", hidden: "" }, video, el("div", { class: "alm-oval" }), guia, troca);
       const temRosto = () => amostras.length === 3 || (!novo && (d.rosto || []).length);
       const ler = el("button", { type: "button", class: "ghost" }, novo || !(d.rosto || []).length ? "Ler rosto" : "Ler o rosto de novo");
       const salvar = el("button", { type: "button", class: "primary" }, novo ? "Salvar cadastro" : "Salvar alterações");
@@ -4261,20 +4291,21 @@ body.totem-on{overflow:hidden}
         if (rodando) return;
         if (!cons.checked) { stx(st, "Marque a autorização da pessoa antes de ler o rosto.", true); return; }
         amostras = []; pinta(); cam.hidden = false; rodando = true; ler.disabled = true;
+        try { const C = window.AudioContext || window.webkitAudioContext; if (C && !almBeep.c) almBeep.c = new C(); almBeep.c?.resume?.(); } catch {}
         try {
           guia.textContent = "Carregando o reconhecimento…";
-          const f = await almLib(); stopCam = await almCamera(video);
-          const passos = ["Olhe de frente para a câmera", "Vire um pouco o rosto para um lado", "Agora um pouco para o outro lado"];
+          const f = await almLib(); stopCam = await almCamera(video, lado);
+          const passos = ["Rosto de frente para a câmera", "Peça para virar um pouco o rosto para um lado", "Agora um pouco para o outro lado"];
           while (rodando && amostras.length < 3) {
             guia.textContent = passos[amostras.length];
             const r = await almDetect(f, video, 320);
             if (r && r.w > 70 && r.score > 0.6 && (!amostras.length || faceDist(r.desc, amostras[0]) < 0.45)) {
-              amostras.push(r.desc); pinta(); navigator.vibrate?.(30);
+              amostras.push(r.desc); pinta(); almTick(); navigator.vibrate?.(30);
               await new Promise(z => setTimeout(z, 700));
             } else await new Promise(z => setTimeout(z, 120));
           }
           if (amostras.length === 3) {
-            guia.textContent = "✓ Rosto lido";
+            guia.textContent = "✓ Rosto lido"; almBeep(true);
             const outros = alm.pessoas.filter(x => !p || x.id !== p.id), m = almMatch(amostras[0], outros);
             stx(st, m.p && m.d < ALM_LIMIAR - 0.05 ? `Atenção: esse rosto é muito parecido com ${m.p.nome} (${m.p.empresa}). Confira se não é a mesma pessoa.` : "Rosto lido. Agora é só salvar.", !!(m.p && m.d < ALM_LIMIAR - 0.05));
           }
@@ -4342,6 +4373,15 @@ body.totem-on{overflow:hidden}
     [...alm.hoje].sort((a, b) => (b.em || "").localeCompare(a.em || "")).slice(0, 4)
       .forEach(r => totem.ult.append(el("li", {}, el("b", {}, r.hora), ` ${r.nome}`, el("small", {}, r.empresa))));
   }
+  // bip curto a cada leitura do rosto no cadastro
+  function almTick() {
+    try {
+      const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+      const c = almBeep.c || (almBeep.c = new C()), o = c.createOscillator(), g = c.createGain();
+      o.frequency.value = 1046; g.gain.setValueAtTime(0.09, c.currentTime); g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.12);
+      o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + 0.13);
+    } catch {}
+  }
   function almBeep(ok) {
     try {
       const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
@@ -4354,6 +4394,7 @@ body.totem-on{overflow:hidden}
   }
   async function almTotem() {
     if (totem) return;
+    try { const C = window.AudioContext || window.webkitAudioContext; if (C && !almBeep.c) almBeep.c = new C(); almBeep.c?.resume?.(); } catch {}
     const ativos = () => alm.pessoas.filter(p => p.ativo !== false && (p.rosto || []).length);
     const video = el("video", { class: "alm-video", autoplay: "", muted: "", playsinline: "" });
     const msg = el("div", { class: "tt-msg" }, el("b", {}, "Preparando…"), el("small", {}, "Carregando o reconhecimento facial"));
@@ -4361,7 +4402,8 @@ body.totem-on{overflow:hidden}
     const sair = el("button", { type: "button", class: "tt-exit", "aria-label": "Sair do check-in (segure)" }, "Segure para sair");
     const box = el("div", { class: "alm-totem", role: "dialog", "aria-modal": "true", "aria-label": "Check-in do almoço" },
       el("div", { class: "tt-top" }, el("div", {}, el("span", { class: "logo" }, "SPLOG/Adonai", el("i", { "aria-hidden": "true" })), el("small", {}, "Check-in do almoço")), relogio, sair),
-      el("div", { class: "tt-stage" }, el("div", { class: "alm-cam tt-cam" }, video, el("div", { class: "alm-oval" })), msg),
+      el("div", { class: "tt-stage" }, el("div", { class: "alm-cam tt-cam" }, video, el("div", { class: "alm-oval" }),
+        almTrocaBtn("alm.camTotem", "user", async novo => { if (!totem) return; try { totem.stop?.(); totem.stop = await almCamera(video, novo); } catch (e) { diz("Câmera indisponível", almErroCam(e), "bad"); } })), msg),
       el("div", { class: "tt-side" }, cont, ult));
     document.body.append(box); document.body.classList.add("sheet-open", "totem-on");
     totem = { box, msg, cont, ult, stop: null, on: true, lock: null, tick: null };
@@ -4383,7 +4425,7 @@ body.totem-on{overflow:hidden}
     const diz = (t, s, tom) => { msg.className = "tt-msg " + (tom || ""); msg.textContent = ""; msg.append(el("b", {}, t), s ? el("small", {}, s) : ""); };
     try {
       const f = await almLib(); if (!totem) return;
-      totem.stop = await almCamera(video); if (!totem) { return; }
+      totem.stop = await almCamera(video, lsGet("alm.camTotem", "user")); if (!totem) { return; }
       try { totem.lock = await navigator.wakeLock?.request("screen"); } catch {}
     } catch (e) { diz("Câmera indisponível", almErroCam(e), "bad"); return; }
     const f = await almLib();
@@ -4430,19 +4472,43 @@ body.totem-on{overflow:hidden}
     }
   }
 
-  // ---------- quem almoçou (mais recente primeiro) ----------
-  function almQuemCard(regs, title, vazio, max) {
+  // ---------- quem almoçou, separado por empresa (mais recente primeiro em cada empresa) ----------
+  function almQuemCard(regs, title, vazio, max, dia) {
     const feitos = [...regs].sort((a, b) => (b.em || "").localeCompare(a.em || ""));
-    const mostra = max ? feitos.slice(0, max) : feitos;
-    const lista = feitos.length ? el("div", { class: "alm-list" }, ...mostra.map(r => el("div", { class: "alm-row" },
-      el("span", { class: "num alm-h" }, r.hora || "–"), el("div", { class: "t" }, el("b", {}, r.nome), el("small", {}, r.empresa)),
-      el("span", { class: "pill " + (r.metodo === "facial" ? "ok" : "warn") }, r.metodo === "facial" ? "Facial" : "Manual")))) : admEmpty(vazio);
-    if (max && feitos.length > max) lista.append(el("a", { class: "linkbtn", href: "#adm-almoco", style: "padding-top:10px" }, `Ver todos os ${feitos.length}`));
-    // por empresa, em uma linha
-    const porEmp = {}; feitos.forEach(r => { porEmp[r.empresa || "Sem empresa"] = (porEmp[r.empresa || "Sem empresa"] || 0) + 1; });
-    const resumo = Object.keys(porEmp).length > 1 ? el("div", { class: "sum", style: "display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px" },
-      ...Object.entries(porEmp).sort((a, b) => b[1] - a[1]).map(([e, n]) => el("span", { class: "pill" }, `${e} ${n}`))) : null;
-    return admCard(title, el("div", {}, resumo, lista), "alm-quem", el("span", { class: "pill lg rel" }, String(feitos.length)));
+    const box = el("div", { class: "alm-quem-body" });
+    if (!feitos.length) box.append(admEmpty(vazio));
+    const emps = [...new Set(feitos.map(r => r.empresa || "Sem empresa"))]
+      .sort((a, b) => feitos.filter(r => (r.empresa || "Sem empresa") === b).length - feitos.filter(r => (r.empresa || "Sem empresa") === a).length || a.localeCompare(b));
+    let resto = max || Infinity;
+    emps.forEach(e => {
+      const re = feitos.filter(r => (r.empresa || "Sem empresa") === e);
+      const total = alm.pessoas.filter(p => p.ativo !== false && (p.empresa || "Sem empresa") === e).length;
+      const head = el("div", { class: "alm-emp-head" }, el("b", {}, e), el("span", { class: "num" }, total ? `${re.length}/${total}` : String(re.length)));
+      if (dia) head.append(el("button", { type: "button", class: "linkbtn", title: `Relatório do dia de ${e}`, onclick: () => almPdf({ a: dia, b: dia, empresa: e === "Sem empresa" ? "" : e, msg: (t, er) => stx($("almStatus"), t, er) }) }, "PDF"));
+      const lista = el("div", { class: "alm-list" });
+      re.slice(0, Math.max(0, resto)).forEach(r => lista.append(el("div", { class: "alm-row" },
+        el("span", { class: "num alm-h" }, r.hora || "–"), el("div", { class: "t" }, el("b", {}, r.nome), r.metodo !== "facial" && r.motivo ? el("small", {}, r.motivo) : null),
+        el("span", { class: "pill " + (r.metodo === "facial" ? "ok" : "warn") }, r.metodo === "facial" ? "Facial" : "Manual"))));
+      resto -= re.length;
+      if (lista.children.length) box.append(el("div", { class: "alm-emp-blk" }, head, lista));
+    });
+    if (max && feitos.length > max) box.append(el("a", { class: "linkbtn", href: "#adm-almoco", style: "padding-top:4px" }, `Ver todos os ${feitos.length}`));
+    return admCard(title, box, "alm-quem", el("span", { class: "pill lg rel" }, String(feitos.length)));
+  }
+  // ---------- gerar relatório na própria aba Almoço ----------
+  function almRelCard() {
+    const t = todayIso(), m = monthOf(alm.day);
+    const o = alm.rel || (alm.rel = { per: "dia", emp: "" });
+    const seg = (val, txt) => el("button", { type: "button", "aria-pressed": String(o.per === val), onclick: () => { o.per = val; renderAll(); } }, txt);
+    const sel = el("select", { "aria-label": "Empresa do relatório" }, el("option", { value: "" }, "Todas as empresas"), ...almEmpresas().map(e => el("option", { value: e }, e)));
+    sel.value = o.emp; sel.onchange = () => { o.emp = sel.value; };
+    const st = () => $("almRelStatus");
+    const faz = fn => () => fn({ ...(o.per === "dia" ? { a: alm.day, b: alm.day } : { a: `${m}-01`, b: `${m}-${pad(daysIn(m))}` }), empresa: o.emp, msg: (tx, er) => stx(st(), tx, er) });
+    return admCard("Relatório do almoço", el("div", { class: "wrap", style: "gap:12px" },
+      el("div", { class: "seg-ctl", role: "group", "aria-label": "Período do relatório" }, seg("dia", alm.day === t ? "Hoje" : `Dia ${short(alm.day)}`), seg("mes", monthLabel(m))),
+      el("label", { class: "field" }, el("span", { class: "label" }, "Empresa"), sel),
+      el("div", { class: "adm-actions" }, el("button", { type: "button", class: "primary", onclick: faz(almPdf) }, "Gerar PDF"), el("button", { type: "button", class: "ghost", onclick: faz(almCsv) }, "Baixar planilha")),
+      el("div", { class: "status", id: "almRelStatus", role: "status" })));
   }
 
   // ---------- tela Almoço ----------
@@ -4461,7 +4527,7 @@ body.totem-on{overflow:hidden}
     if (!alm.loadedP) { body.append(admEmpty("Carregando…")); return; }
     const regs = almRegsDia(), ativos = alm.pessoas.filter(p => p.ativo !== false);
     const comRosto = ativos.filter(p => (p.rosto || []).length);
-    body.append(almQuemCard(regs, alm.day === t ? "Quem almoçou hoje" : "Quem almoçou", alm.day === t ? "Ninguém registrou o almoço ainda hoje." : "Nenhum almoço registrado neste dia."));
+    body.append(almQuemCard(regs, alm.day === t ? "Quem almoçou hoje" : "Quem almoçou", alm.day === t ? "Ninguém registrou o almoço ainda hoje." : "Nenhum almoço registrado neste dia.", 0, alm.day));
     // botão do totem
     if (alm.day === t) body.append(el("section", { class: "panel alm-hero" },
       el("div", {}, el("h2", {}, "Check-in facial"), el("p", { class: "muted", style: "margin:4px 0 0" }, "Deixe o aparelho na entrada do restaurante. Cada pessoa olha para a câmera e vira o rosto devagar: o almoço é registrado com o horário.")),
@@ -4507,61 +4573,93 @@ body.totem-on{overflow:hidden}
         el("div", { class: "t" }, el("b", {}, p.nome), el("small", {}, p.ativo === false ? "Inativo" : (p.rosto || []).length ? "Rosto cadastrado" : "Sem rosto")),
         el("span", { class: "pill " + ((p.rosto || []).length ? "ok" : "warn") }, (p.rosto || []).length ? "✓ Rosto" : "Ler rosto"))));
     });
+    grid.append(almRelCard());
     grid.append(admCard("Pessoas cadastradas", cad, null, el("button", { type: "button", class: "ghost sm", onclick: () => almCadastro(null) }, "+ Cadastrar pessoa")));
     body.append(grid, el("div", { class: "status", id: "almStatus", role: "status" }),
       el("p", { class: "note", style: "margin:0" }, "Privacidade: o app guarda só um código numérico de cada rosto (não guarda fotos), usado apenas para registrar o almoço. Ao excluir um cadastro, o código do rosto é apagado."));
   }
 
-  // ---------- relatório mensal do almoço ----------
-  async function almMes(m) {
-    const a = `${m}-01`, b = `${m}-${pad(daysIn(m))}`;
+  // ---------- relatório do almoço (mês ou dia, todas as empresas ou uma) ----------
+  async function almPeriodo(a, b) {
     const s = await state.db.collection("almoco_reg").where("data", ">=", a).where("data", "<=", b).get();
     return s.docs.map(d => d.data()).sort((x, y) => x.data.localeCompare(y.data) || (x.hora || "").localeCompare(y.hora || ""));
   }
-  async function almPdf() {
-    if (!window.jspdf) { admRepMsg("O gerador de PDF não carregou. Verifique a conexão e recarregue.", true); return; }
-    const m = monthOf(adm.ref);
-    let regs; try { regs = await almMes(m); } catch { admRepMsg("Não foi possível ler os registros do almoço.", true); return; }
-    if (!regs.length) { admRepMsg("Não há almoços registrados neste mês.", true); return; }
-    const k = pdfKit({ kind: "Relatório mensal", title: `Almoço · ${monthLabel(m)}`,
-      meta: [state.cfg.cliente && `Cliente: ${state.cfg.cliente}`, `Período: 01/${m.slice(5)}/${m.slice(0, 4)} a ${pad(daysIn(m))}/${m.slice(5)}/${m.slice(0, 4)}`] });
+  // opt: { a, b, empresa, msg(txt, erro) } — sem opt: mês escolhido na aba Relatórios, todas as empresas
+  function almOpt(opt = {}) {
+    const m = monthOf(adm.ref), a = opt.a || `${m}-01`, b = opt.b || `${m}-${pad(daysIn(m))}`, dia = a === b;
+    const per = dia ? `${DOWL[parse(a).getDay()]}, ${fmtDate(a)}` : a.slice(0, 7) === b.slice(0, 7) && a.endsWith("-01") && b === `${a.slice(0, 7)}-${pad(daysIn(a.slice(0, 7)))}` ? monthLabel(a.slice(0, 7)) : `${fmtDate(a)} a ${fmtDate(b)}`;
+    const msg = opt.msg || ((t, e) => admRepMsg(t, e));
+    const base = `almoco-${opt.empresa ? slugOf(opt.empresa) + "-" : ""}${dia ? a : a.slice(0, 7) === b.slice(0, 7) ? a.slice(0, 7) : a + "_" + b}`;
+    return { a, b, dia, per, msg, empresa: opt.empresa || "", base };
+  }
+  function almSalvar(o, nome, data, tipo) {
+    try { downloadFile(nome, data, tipo); o.msg(`Arquivo ${nome} baixado.`); } catch { o.msg("Não foi possível baixar o arquivo. Tente de novo.", true); }
+  }
+  async function almLer(o) {
+    let regs; try { regs = await almPeriodo(o.a, o.b); } catch { o.msg("Não foi possível ler os registros do almoço.", true); return null; }
+    if (o.empresa) regs = regs.filter(r => (r.empresa || "") === o.empresa);
+    if (!regs.length) { o.msg(`Não há almoços registrados${o.empresa ? ` de ${o.empresa}` : ""} ${o.dia ? "neste dia" : "neste período"}.`, true); return null; }
+    return regs;
+  }
+  async function almPdf(opt) {
+    const o = almOpt(opt);
+    if (!window.jspdf) { o.msg("O gerador de PDF não carregou. Verifique a conexão e recarregue.", true); return; }
+    const regs = await almLer(o); if (!regs) return;
+    const k = pdfKit({ kind: o.dia ? "Relatório do dia" : "Relatório mensal", title: `Almoço${o.empresa ? " · " + o.empresa : ""} · ${o.per}`,
+      meta: [state.cfg.cliente && `Cliente: ${state.cfg.cliente}`, o.empresa ? `Empresa: ${o.empresa}` : "Todas as empresas", o.dia ? "" : `Período: ${fmtDate(o.a)} a ${fmtDate(o.b)}`] });
     const C = k.C, muted = t => ({ t, color: C.mute });
     const emps = [...new Set(regs.map(r => r.empresa || "Sem empresa"))].sort((a, b) => a.localeCompare(b));
     const dias = new Set(regs.map(r => r.data)).size, fac = regs.filter(r => r.metodo === "facial").length;
+    const ativosEmp = alm.pessoas.filter(p => p.ativo !== false && (!o.empresa || p.empresa === o.empresa)).length;
     k.cards([
-      { label: "Almoços", value: String(regs.length), sub: plural(dias, "dia", "dias"), tone: "acc" },
-      { label: "Pessoas", value: String(new Set(regs.map(r => r.pessoaId)).size), sub: plural(emps.length, "empresa", "empresas") },
+      { label: "Almoços", value: String(regs.length), sub: o.dia ? (ativosEmp ? `de ${plural(ativosEmp, "pessoa ativa", "pessoas ativas")}` : "no dia") : plural(dias, "dia", "dias"), tone: "acc" },
+      o.empresa ? { label: "Pessoas", value: String(new Set(regs.map(r => r.pessoaId)).size), sub: o.empresa } : { label: "Empresas", value: String(emps.length), sub: plural(new Set(regs.map(r => r.pessoaId)).size, "pessoa", "pessoas") },
       { label: "Facial", value: String(fac), sub: `${admPct(fac, regs.length)}% dos registros` },
       { label: "Manual", value: String(regs.length - fac), sub: regs.length - fac ? "ver motivos abaixo" : "nenhum", tone: regs.length - fac ? "red" : "" },
     ]);
-    k.h2("Resumo por empresa");
-    k.table({ head: ["Empresa", "Pessoas", "Almoços", "Facial", "Manual"], rows: emps.map(e => { const re = regs.filter(r => (r.empresa || "Sem empresa") === e), f = re.filter(r => r.metodo === "facial").length;
-      return [{ t: e, bold: true }, new Set(re.map(r => r.pessoaId)).size, re.length, f, re.length - f ? { t: re.length - f, color: C.red } : muted(0)]; }),
-      widths: [70, 26, 28, 28, 28], aligns: ["l", "r", "r", "r", "r"], foot: ["Total", new Set(regs.map(r => r.pessoaId)).size, regs.length, fac, regs.length - fac] });
-    k.h2("Por pessoa");
-    const pes = []; emps.forEach(e => {
-      const re = regs.filter(r => (r.empresa || "Sem empresa") === e), ids = [...new Set(re.map(r => r.pessoaId))];
-      pes.push({ group: e, right: plural(re.length, "almoço", "almoços") });
-      ids.map(id => re.filter(r => r.pessoaId === id)).sort((x, y) => x[0].nome.localeCompare(y[0].nome))
-        .forEach(rs => pes.push([rs[0].nome, rs.length, rs.map(r => r.data.slice(8)).join(", ")]));
-    });
-    k.table({ head: ["Nome", "Almoços", "Dias do mês"], rows: pes, widths: [62, 24, 96], aligns: ["l", "c", "l"], rowH: 6 });
-    k.h2("Registros", plural(regs.length, "registro", "registros"));
-    k.table({ cols: 2, head: ["Data", "Hora", "Nome", "Forma"], rows: regs.map(r => [`${DIAS3[parse(r.data).getDay()]} ${short(r.data)}`, muted(r.hora || "–"), r.nome,
-      r.metodo === "facial" ? { t: "Facial", color: C.green } : { t: "Manual", color: C.red }]), widths: [22, 12, 36, 16], aligns: ["l", "l", "l", "r"] });
-    const man = regs.filter(r => r.metodo !== "facial");
-    if (man.length) { k.h2("Registros manuais"); k.table({ head: ["Data", "Hora", "Nome", "Empresa", "Motivo", "Por"], rows: man.map(r => [short(r.data), r.hora || "–", r.nome, r.empresa, r.motivo || "–", muted(r.por || "–")]),
-      widths: [18, 14, 40, 36, 40, 34], aligns: ["l", "l", "l", "l", "l", "l"] }); }
-    admDownload(`almoco-${m}.pdf`, k.done(), "application/pdf");
+    if (emps.length > 1) {
+      k.h2("Resumo por empresa");
+      k.table({ head: ["Empresa", "Pessoas", "Almoços", "Facial", "Manual"], rows: emps.map(e => { const re = regs.filter(r => (r.empresa || "Sem empresa") === e), f = re.filter(r => r.metodo === "facial").length;
+        return [{ t: e, bold: true }, new Set(re.map(r => r.pessoaId)).size, re.length, f, re.length - f ? { t: re.length - f, color: C.red } : muted(0)]; }),
+        widths: [70, 26, 28, 28, 28], aligns: ["l", "r", "r", "r", "r"], foot: ["Total", new Set(regs.map(r => r.pessoaId)).size, regs.length, fac, regs.length - fac] });
+    }
+    if (o.dia) {
+      // dia: lista por empresa com horário
+      const rows = []; emps.forEach(e => { const re = regs.filter(r => (r.empresa || "Sem empresa") === e);
+        rows.push({ group: e, right: plural(re.length, "almoço", "almoços") });
+        re.forEach(r => rows.push([muted(r.hora || "–"), { t: r.nome, bold: true }, r.metodo === "facial" ? { t: "Facial", color: C.green } : { t: "Manual", color: C.red }, muted(r.motivo || "")])); });
+      k.h2("Quem almoçou", plural(regs.length, "pessoa", "pessoas"));
+      k.table({ head: ["Hora", "Nome", "Forma", "Motivo (manual)"], rows, widths: [18, 80, 26, 58], aligns: ["l", "l", "l", "l"], rowH: 6.2 });
+      // quem não almoçou (ativos cadastrados)
+      const falta = alm.pessoas.filter(p => p.ativo !== false && (!o.empresa || p.empresa === o.empresa) && !regs.some(r => r.pessoaId === p.id));
+      if (falta.length) { k.h2("Não registraram almoço", plural(falta.length, "pessoa", "pessoas"));
+        k.table({ cols: 2, head: ["Nome", "Empresa"], rows: falta.map(p => [p.nome, muted(p.empresa)]), widths: [50, 36], aligns: ["l", "l"] }); }
+    } else {
+      k.h2("Por pessoa");
+      const pes = []; emps.forEach(e => {
+        const re = regs.filter(r => (r.empresa || "Sem empresa") === e), ids = [...new Set(re.map(r => r.pessoaId))];
+        pes.push({ group: e, right: plural(re.length, "almoço", "almoços") });
+        ids.map(id => re.filter(r => r.pessoaId === id)).sort((x, y) => x[0].nome.localeCompare(y[0].nome))
+          .forEach(rs => pes.push([rs[0].nome, rs.length, rs.map(r => r.data.slice(8)).join(", ")]));
+      });
+      k.table({ head: ["Nome", "Almoços", "Dias do mês"], rows: pes, widths: [62, 24, 96], aligns: ["l", "c", "l"], rowH: 6 });
+      k.h2("Registros", plural(regs.length, "registro", "registros"));
+      k.table({ cols: 2, head: ["Data", "Hora", "Nome", "Forma"], rows: regs.map(r => [`${DIAS3[parse(r.data).getDay()]} ${short(r.data)}`, muted(r.hora || "–"), r.nome,
+        r.metodo === "facial" ? { t: "Facial", color: C.green } : { t: "Manual", color: C.red }]), widths: [22, 12, 36, 16], aligns: ["l", "l", "l", "r"] });
+      const man = regs.filter(r => r.metodo !== "facial");
+      if (man.length) { k.h2("Registros manuais"); k.table({ head: ["Data", "Hora", "Nome", "Empresa", "Motivo", "Por"], rows: man.map(r => [short(r.data), r.hora || "–", r.nome, r.empresa, r.motivo || "–", muted(r.por || "–")]),
+        widths: [18, 14, 40, 36, 40, 34], aligns: ["l", "l", "l", "l", "l", "l"] }); }
+    }
+    almSalvar(o, `${o.base}.pdf`, k.done(), "application/pdf");
   }
-  async function almCsv() {
-    const m = monthOf(adm.ref);
-    let regs; try { regs = await almMes(m); } catch { admRepMsg("Não foi possível ler os registros do almoço.", true); return; }
-    if (!regs.length) { admRepMsg("Não há almoços registrados neste mês.", true); return; }
+  async function almCsv(opt) {
+    const o = almOpt(opt);
+    const regs = await almLer(o); if (!regs) return;
     const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const rows = [["Data", "Hora", "Nome", "Empresa", "Forma", "Motivo", "Registrado por"]];
-    regs.forEach(r => rows.push([fmtDate(r.data), r.hora || "", r.nome, r.empresa, r.metodo === "facial" ? "Facial" : "Manual", r.motivo || "", r.por || ""]));
-    admDownload(`almoco-${m}.csv`, "﻿" + rows.map(r => r.map(q).join(";")).join("\r\n"), "text/csv;charset=utf-8");
+    [...regs].sort((x, y) => x.data.localeCompare(y.data) || (x.empresa || "").localeCompare(y.empresa || "") || (x.hora || "").localeCompare(y.hora || ""))
+      .forEach(r => rows.push([fmtDate(r.data), r.hora || "", r.nome, r.empresa, r.metodo === "facial" ? "Facial" : "Manual", r.motivo || "", r.por || ""]));
+    almSalvar(o, `${o.base}.csv`, "﻿" + rows.map(r => r.map(q).join(";")).join("\r\n"), "text/csv;charset=utf-8");
   }
 
   // ---------- acesso do usuário ADM (só o dono, em Ajustes) ----------
