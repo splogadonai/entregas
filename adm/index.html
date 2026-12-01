@@ -4263,15 +4263,29 @@ body.totem-on{overflow:hidden}
     : "Não foi possível abrir a câmera deste aparelho.";
 
   // ---------- dados ----------
+  const ALM_TESTE_MS = 5 * 60 * 1000;
+  const almTeste = x => !!x && (!!x.teste || /test/i.test(x.nome || ""));
+  const almReais = regs => regs.filter(r => !almTeste(r));
+  // apaga os registros de teste depois de 5 minutos (enquanto o app estiver aberto; os que passaram do prazo, na próxima abertura)
+  const almTimers = {};
+  function almLimpaTestes(regs) {
+    regs.filter(almTeste).forEach(r => {
+      if (almTimers[r.id]) return;
+      const falta = Math.max(0, (Date.parse(r.em) || 0) + ALM_TESTE_MS - Date.now());
+      almTimers[r.id] = setTimeout(() => { state.db?.collection("almoco_reg").doc(r.id).delete().catch(() => { delete almTimers[r.id]; }); }, falta);
+    });
+  }
   function almStart(db) {
     db.collection("almoco_pessoas").onSnapshot(s => {
       alm.pessoas = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.empresa || "").localeCompare(b.empresa || "") || (a.nome || "").localeCompare(b.nome || ""));
       alm.loadedP = true; alm.err = ""; if (state.view === "adm-almoco" || state.view === "adm") renderAll();
     }, e => { alm.loadedP = true; alm.err = admErr(e); if (state.view === "adm-almoco") renderAll(); });
     db.collection("almoco_reg").where("data", "==", todayIso()).onSnapshot(s => {
-      alm.hoje = s.docs.map(d => ({ id: d.id, ...d.data() })); alm.loadedH = true; almTotemInfo();
+      alm.hoje = s.docs.map(d => ({ id: d.id, ...d.data() })); alm.loadedH = true; almTotemInfo(); almLimpaTestes(alm.hoje);
       if (state.view === "adm-almoco" || state.view === "adm") renderAll();
     }, e => { alm.loadedH = true; alm.err = admErr(e); });
+    // testes de dias anteriores que ficaram para trás
+    db.collection("almoco_reg").where("teste", "==", true).get().then(s => almLimpaTestes(s.docs.map(d => ({ id: d.id, ...d.data() })))).catch(() => {});
   }
   function almSubDia() {
     if (!state.db || alm.day === todayIso()) { alm.unsubDia?.(); alm.unsubDia = null; alm.keyDia = ""; return; }
@@ -4279,7 +4293,7 @@ body.totem-on{overflow:hidden}
     alm.unsubDia?.(); alm.keyDia = alm.day; alm.dia = [];
     const day = alm.day;
     alm.unsubDia = state.db.collection("almoco_reg").where("data", "==", day).onSnapshot(s => {
-      if (day !== alm.day) return; alm.dia = s.docs.map(d => ({ id: d.id, ...d.data() })); renderAll();
+      if (day !== alm.day) return; alm.dia = s.docs.map(d => ({ id: d.id, ...d.data() })); almLimpaTestes(alm.dia); renderAll();
     }, () => {});
   }
   const ALM_CC = /^\d{2}[A-Z]{5}\d{3}$/;                 // centro de custo: 08FLMUC067
@@ -4330,7 +4344,7 @@ body.totem-on{overflow:hidden}
     const agora = new Date(), day = iso(agora), id = `${day}__${p.id}`;
     const srv = window.firebase?.firestore?.FieldValue?.serverTimestamp?.() ?? agora.toISOString();
     const body = { data: day, hora: `${pad(agora.getHours())}:${pad(agora.getMinutes())}`, pessoaId: p.id, nome: p.nome || "", empresa: p.empresa || "",
-      registro: p.registro || "", centroCusto: p.centroCusto || "",
+      registro: p.registro || "", centroCusto: p.centroCusto || "", ...(almTeste(p) ? { teste: true } : {}),
       metodo, em: agora.toISOString(), emSrv: srv, por: state.email || "", ...extra };
     alm.hoje = [...alm.hoje.filter(r => r.id !== id), { id, ...body }];          // aparece na hora, mesmo sem internet
     await state.db.collection("almoco_reg").doc(id).set(body);
@@ -4483,7 +4497,8 @@ body.totem-on{overflow:hidden}
   let totem = null;
   function almTotemInfo() {
     if (!totem) return;
-    totem.cont.textContent = `${alm.hoje.length} ${alm.hoje.length === 1 ? "refeição" : "refeições"} hoje`;
+    const n = almReais(alm.hoje).length;
+    totem.cont.textContent = `${n} ${n === 1 ? "refeição" : "refeições"} hoje`;
     totem.ult.textContent = "";
     [...alm.hoje].sort((a, b) => (b.em || "").localeCompare(a.em || "")).slice(0, 4)
       .forEach(r => totem.ult.append(el("li", {}, el("b", {}, r.hora), ` ${r.nome}`, el("small", {}, r.empresa))));
@@ -4636,20 +4651,50 @@ body.totem-on{overflow:hidden}
     let resto = max || Infinity;
     emps.forEach(e => {
       const re = feitos.filter(r => (r.empresa || "Sem empresa") === e);
-      const total = alm.pessoas.filter(p => p.ativo !== false && (p.empresa || "Sem empresa") === e).length;
-      const head = el("div", { class: "alm-emp-head" }, el("b", {}, e), el("span", { class: "num" }, total ? `${re.length}/${total}` : String(re.length)));
+      const total = alm.pessoas.filter(p => p.ativo !== false && !almTeste(p) && (p.empresa || "Sem empresa") === e).length;
+      const nr = almReais(re).length;
+      const head = el("div", { class: "alm-emp-head" }, el("b", {}, e), el("span", { class: "num" }, total ? `${nr}/${total}` : String(nr)));
       if (dia) head.append(el("button", { type: "button", class: "linkbtn", title: `Relatório do dia de ${e}`, onclick: () => almPdf({ a: dia, b: dia, empresa: e === "Sem empresa" ? "" : e, msg: (t, er) => stx($("almStatus"), t, er) }) }, "PDF"));
       const lista = el("div", { class: "alm-list" });
       re.slice(0, Math.max(0, resto)).forEach(r => lista.append(el("div", { class: "alm-row" },
         el("span", { class: "num alm-h" }, r.hora || "–"), el("div", { class: "t" }, el("b", {}, r.nome), (s => s ? el("small", {}, s) : null)(almInfo(r, r.metodo !== "facial" && r.motivo))),
-        r.metodo === "assinatura" && r.assinatura
+        almTeste(r) ? el("span", { class: "pill warn", title: "Registro de teste: não entra no relatório e é apagado em 5 minutos" }, "Teste")
+        : r.metodo === "assinatura" && r.assinatura
           ? el("button", { type: "button", class: "pill ok", title: "Ver a assinatura", onclick: () => almVerAss(r) }, "✍ Assinatura")
           : el("span", { class: "pill " + almForma(r)[1] }, almForma(r)[0]))));
       resto -= re.length;
       if (lista.children.length) box.append(el("div", { class: "alm-emp-blk" }, head, lista));
     });
     if (max && feitos.length > max) box.append(el("a", { class: "linkbtn", href: "#adm-almoco", style: "padding-top:4px" }, `Ver todos os ${feitos.length}`));
-    return admCard(title, box, "alm-quem", el("span", { class: "pill lg rel" }, String(feitos.length)));
+    return admCard(title, box, "alm-quem", el("span", { class: "pill lg rel" }, String(almReais(feitos).length)));
+  }
+  // ---------- apagar todos os registros de refeições (os cadastros e rostos continuam) ----------
+  function almLimparCard() {
+    const st = el("div", { class: "status", id: "almLimpaStatus", role: "status" });
+    let arm = false;
+    const b = el("button", { type: "button", class: "ghost danger" }, "Apagar todos os registros de refeições");
+    b.onclick = async () => {
+      if (!arm) {
+        arm = true; b.textContent = "Toque de novo para apagar tudo";
+        stx(st, "Isso apaga todos os registros de refeições de todos os dias (facial, assinatura e manual), com as assinaturas. Não dá para desfazer. Os cadastros das pessoas continuam.", true);
+        setTimeout(() => { if (arm) { arm = false; b.textContent = "Apagar todos os registros de refeições"; stx(st, ""); } }, 6000);
+        return;
+      }
+      arm = false; b.disabled = true; b.textContent = "Apagando…";
+      try {
+        let total = 0;
+        for (;;) {
+          const snap = await state.db.collection("almoco_reg").limit(400).get();
+          if (snap.empty) break;
+          const lote = window.firebase.firestore().batch(); snap.docs.forEach(d => lote.delete(d.ref)); await lote.commit();
+          total += snap.size;
+        }
+        alm.hoje = []; alm.dia = []; renderAll();
+        stx($("almLimpaStatus"), total ? `${plural(total, "registro apagado", "registros apagados")}.` : "Não havia registros para apagar.");
+      } catch { b.disabled = false; b.textContent = "Apagar todos os registros de refeições"; stx(st, "Não foi possível apagar. Verifique a conexão e tente de novo.", true); }
+    };
+    return admCard("Apagar registros", el("div", { class: "wrap", style: "gap:10px" },
+      el("p", { class: "note", style: "margin:0" }, "Apaga todos os registros de refeições. Os cadastros das pessoas e os rostos continuam."), b, st));
   }
   // ---------- gerar relatório na própria aba Almoço ----------
   function almRelCard() {
@@ -4683,7 +4728,7 @@ body.totem-on{overflow:hidden}
     if (alm.err) body.append(el("div", { class: "notice" }, alm.err === "permission-denied"
       ? "Sem permissão para o Restaurante. Publique as regras novas do Firestore (Firestore → Regras → Publicar)." : `Não foi possível carregar o Restaurante (${alm.err}).`));
     if (!alm.loadedP) { body.append(admEmpty("Carregando…")); return; }
-    const regs = almRegsDia(), ativos = alm.pessoas.filter(p => p.ativo !== false);
+    const regs = almReais(almRegsDia()), ativos = alm.pessoas.filter(p => p.ativo !== false && !almTeste(p));
     const comRosto = ativos.filter(p => (p.rosto || []).length);
     body.append(almQuemCard(regs, alm.day === t ? "Registro de refeições de hoje" : "Registro de refeições", alm.day === t ? "Nenhuma refeição registrada ainda hoje." : "Nenhuma refeição registrada neste dia.", 0, alm.day));
     // botão do totem
@@ -4739,6 +4784,7 @@ body.totem-on{overflow:hidden}
         el("span", { class: "pill " + ((p.rosto || []).length ? "ok" : "warn") }, (p.rosto || []).length ? "✓ Rosto" : "Ler rosto"))));
     });
     grid.append(almRelCard());
+    grid.append(almLimparCard());
     grid.append(admCard("Pessoas cadastradas", cad, null, el("button", { type: "button", class: "ghost sm", onclick: () => almCadastro(null) }, "+ Cadastrar pessoa")));
     body.append(grid, el("div", { class: "status", id: "almStatus", role: "status" }),
       el("p", { class: "note", style: "margin:0" }, "Privacidade: o app guarda só um código numérico de cada rosto (não guarda fotos), usado apenas para registrar as refeições. Ao excluir um cadastro, o código do rosto é apagado."));
@@ -4762,6 +4808,7 @@ body.totem-on{overflow:hidden}
   }
   async function almLer(o) {
     let regs; try { regs = await almPeriodo(o.a, o.b); } catch { o.msg("Não foi possível ler o registro de refeições.", true); return null; }
+    regs = almReais(regs);
     if (o.empresa) regs = regs.filter(r => (r.empresa || "") === o.empresa);
     if (o.cc) regs = regs.filter(r => almCcDe(r) === o.cc);
     if (!regs.length) { o.msg(`Não há refeições registradas${o.empresa ? ` de ${o.empresa}` : ""}${o.cc ? ` no centro de custo ${o.cc}` : ""} ${o.dia ? "neste dia" : "neste período"}.`, true); return null; }
@@ -4778,7 +4825,7 @@ body.totem-on{overflow:hidden}
     const nAss = regs.filter(r => r.metodo === "assinatura").length, nMan = regs.filter(almManualDe).length;
     const emps = [...new Set(regs.map(r => r.empresa || "Sem empresa"))].sort((a, b) => a.localeCompare(b));
     const dias = new Set(regs.map(r => r.data)).size, fac = regs.filter(r => r.metodo === "facial").length;
-    const noFiltro = p => (!o.empresa || p.empresa === o.empresa) && (!o.cc || p.centroCusto === o.cc);
+    const noFiltro = p => !almTeste(p) && (!o.empresa || p.empresa === o.empresa) && (!o.cc || p.centroCusto === o.cc);
     const ativosEmp = alm.pessoas.filter(p => p.ativo !== false && noFiltro(p)).length;
     k.cards([
       { label: "Refeições", value: String(regs.length), sub: o.dia ? (ativosEmp ? `de ${plural(ativosEmp, "pessoa ativa", "pessoas ativas")}` : "no dia") : plural(dias, "dia", "dias"), tone: "acc" },
