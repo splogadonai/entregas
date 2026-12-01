@@ -4261,6 +4261,30 @@ body.totem-on{overflow:hidden}
     : e && (e.name === "NotAllowedError" || e.name === "SecurityError") ? "A câmera foi bloqueada. Libere o acesso à câmera nas permissões do navegador."
     : "Não foi possível abrir a câmera deste aparelho.";
 
+  // lê 3 amostras do rosto: a pessoa só olha para a câmera. vivo(): continua lendo?
+  async function almCaptura(f, video, guia, vivo, limite = 25000) {
+    const am = [], espera = ms => new Promise(z => setTimeout(z, ms)), t0 = Date.now();
+    let ult = 0;
+    guia.textContent = "Olhe para a câmera";
+    while (vivo() && am.length < 3 && Date.now() - t0 < limite) {
+      let r = null;
+      try { r = await almDetect(f, video, 224, Infinity); } catch { r = null; }
+      if (!vivo()) break;
+      if (!r) { guia.textContent = "Olhe para a câmera"; await espera(60); continue; }
+      if (r.w < 50) { guia.textContent = "Chegue um pouco mais perto"; await espera(60); continue; }
+      if (Date.now() - ult < 250) { await espera(30); continue; }
+      guia.textContent = "Fique parado…";
+      let desc = null;
+      try { desc = await r.getDesc(); } catch { desc = null; }
+      if (!desc || (am.length && faceDist(desc, am[0]) > 0.6)) continue;
+      am.push(desc); ult = Date.now(); almTick(); navigator.vibrate?.(20);
+    }
+    return am;
+  }
+  // identifica este aparelho (o pedido de leitura não abre no próprio computador que pediu)
+  const ALM_DEV = lsGet("alm.dev", "") || (() => { const v = Math.random().toString(36).slice(2, 10); lsSet("alm.dev", v); return v; })();
+  const ALM_PED_MS = 10 * 60 * 1000;
+
   // ---------- dados ----------
   const ALM_TESTE_MS = 5 * 60 * 1000;
   const almTeste = x => !!x && (!!x.teste || /test/i.test(x.nome || ""));
@@ -4283,6 +4307,10 @@ body.totem-on{overflow:hidden}
       alm.hoje = s.docs.map(d => ({ id: d.id, ...d.data() })); alm.loadedH = true; almTotemInfo(); almLimpaTestes(alm.hoje);
       if (state.view === "adm-almoco" || state.view === "adm") renderAll();
     }, e => { alm.loadedH = true; alm.err = admErr(e); });
+    // pedidos de leitura do rosto feitos em outro aparelho (ex.: computador) para este celular
+    db.collection("almoco_pedidos").where("status", "==", "aguardando").onSnapshot(s => {
+      s.docs.forEach(d => { const x = d.data(); if (x.origem !== ALM_DEV && Date.now() - (Date.parse(x.em) || 0) < ALM_PED_MS) almColetor(d.ref, x); });
+    }, () => {});
     // testes de dias anteriores que ficaram para trás
     db.collection("almoco_reg").where("teste", "==", true).get().then(s => almLimpaTestes(s.docs.map(d => ({ id: d.id, ...d.data() })))).catch(() => {});
   }
@@ -4365,7 +4393,7 @@ body.totem-on{overflow:hidden}
   // ---------- cadastro (novo ou editar) ----------
   function almCadastro(p) {
     const novo = !p, d = p ? { ...p } : { nome: "", registro: "", centroCusto: "", empresa: "", ativo: true };
-    let stopCam = null, rodando = false, amostras = [], confirmaSem = false;
+    let stopCam = null, rodando = false, amostras = [], confirmaSem = false, cancelaPed = () => {};
     almSheet(novo ? "Cadastrar pessoa" : "Editar cadastro", (sheet, close) => {
       almLib().catch(() => {});        // prepara o reconhecimento enquanto os campos são preenchidos
       const nome = el("input", { type: "text", value: d.nome || "", placeholder: "Nome completo", autocomplete: "off" });
@@ -4392,6 +4420,36 @@ body.totem-on{overflow:hidden}
       const info = el("small", { class: "muted" }, temRosto() ? "✓ Rosto cadastrado" : "A pessoa só olha para a câmera por 2 segundos");
       const salvar = el("button", { type: "button", class: "primary" }, novo ? "Salvar cadastro" : "Salvar alterações");
       const parar = () => { rodando = false; stopCam?.(); stopCam = null; };
+      // rosto lido (aqui ou no celular): confere se parece com alguém já cadastrado
+      const rostoOk = onde => {
+        guia.textContent = "✓ Rosto lido"; info.textContent = `✓ Rosto lido${onde}`; ler.textContent = "Ler o rosto de novo"; almBeep(true);
+        confirmaSem = false; salvar.textContent = novo ? "Salvar cadastro" : "Salvar alterações";
+        const outros = alm.pessoas.filter(x => !p || x.id !== p.id), m = almMatch(amostras[0], outros);
+        const pare = m.p && m.d < ALM_LIMIAR - 0.05;
+        stx(st, pare ? `Atenção: esse rosto é muito parecido com ${m.p.nome}${m.p.registro ? ` (Reg. ${m.p.registro})` : ""}. Confira se não é a mesma pessoa.` : "Rosto lido. Agora é só salvar.", !!pare);
+      };
+      // ler o rosto no celular: o computador envia o pedido e o celular abre a câmera sozinho
+      const cel = el("button", { type: "button", class: "ghost" }, "📱 Ler no celular");
+      let pedido = null, unsubPed = null;
+      const celPadrao = () => { cel.textContent = "📱 Ler no celular"; };
+      cancelaPed = () => { unsubPed?.(); unsubPed = null; if (pedido) { pedido.delete().catch(() => {}); pedido = null; } celPadrao(); };
+      cel.onclick = async () => {
+        if (pedido) { cancelaPed(); info.textContent = temRosto() ? "✓ Rosto cadastrado" : "Rosto ainda não lido"; stx(st, ""); return; }
+        if (!cons.checked) { stx(st, "Marque a autorização da pessoa antes de ler o rosto.", true); return; }
+        const ref = state.db.collection("almoco_pedidos").doc();
+        try { await ref.set({ tipo: "rosto", nome: nome.value.trim() || "Pessoa sem nome", registro: reg.value.trim(), status: "aguardando", origem: ALM_DEV, em: new Date().toISOString() }); }
+        catch { stx(st, "Não foi possível enviar para o celular. Verifique a conexão.", true); return; }
+        pedido = ref; cel.textContent = "Cancelar leitura no celular"; info.textContent = "Aguardando o celular…";
+        stx(st, "Abra o ADM no celular com a mesma conta: a câmera abre sozinha para ler o rosto.");
+        unsubPed = ref.onSnapshot(sn => {
+          const x = sn.data(); if (!x || pedido !== ref) return;
+          if (x.status === "lendo") info.textContent = "Lendo no celular…";
+          else if (x.status === "recusado") { cancelaPed(); info.textContent = "O celular cancelou a leitura"; stx(st, ""); }
+          else if (x.status === "lido" && Array.isArray(x.rosto) && x.rosto.length === 3) {
+            amostras = x.rosto.map(b64ToF32); cancelaPed(); rostoOk(" no celular");
+          }
+        }, () => {});
+      };
       ler.onclick = async () => {
         if (rodando) return;
         if (!cons.checked) { stx(st, "Marque a autorização da pessoa antes de ler o rosto.", true); return; }
@@ -4402,30 +4460,12 @@ body.totem-on{overflow:hidden}
           // câmera e reconhecimento abrem ao mesmo tempo
           const [f, s] = await Promise.all([almLib(), almCamera(video, lado, 480)]);
           stopCam = s; if (!rodando) { s(); return; }
-          const espera = ms => new Promise(z => setTimeout(z, ms));
-          const t0 = Date.now(); let ult = 0;
-          guia.textContent = "Olhe para a câmera";
-          while (rodando && amostras.length < 3) {
-            if (Date.now() - t0 > 25000) { stx(st, "Não deu para ler o rosto. Melhore a luz e tente de novo, ou salve o cadastro sem a face (a pessoa registra com assinatura).", true); break; }
-            let r = null;
-            try { r = await almDetect(f, video, 224, Infinity); } catch { r = null; }
-            if (!rodando) break;
-            if (!r) { guia.textContent = "Olhe para a câmera"; await espera(60); continue; }
-            if (r.w < 50) { guia.textContent = "Chegue um pouco mais perto"; await espera(60); continue; }
-            if (Date.now() - ult < 250) { await espera(30); continue; }
-            guia.textContent = "Fique parado…";
-            let desc = null;
-            try { desc = await r.getDesc(); } catch { desc = null; }
-            if (!desc || (amostras.length && faceDist(desc, amostras[0]) > 0.6)) continue;
-            amostras.push(desc); ult = Date.now(); almTick(); navigator.vibrate?.(20);
+          amostras = await almCaptura(f, video, guia, () => rodando);
+          if (amostras.length === 3) rostoOk("");
+          else {
+            if (rodando) stx(st, "Não deu para ler o rosto. Melhore a luz e tente de novo, ou salve o cadastro sem a face (a pessoa registra com assinatura).", true);
+            info.textContent = temRosto() ? "✓ Rosto cadastrado" : "Rosto ainda não lido";
           }
-          if (amostras.length === 3) {
-            guia.textContent = "✓ Rosto lido"; info.textContent = "✓ Rosto lido"; ler.textContent = "Ler o rosto de novo"; almBeep(true);
-            confirmaSem = false; salvar.textContent = novo ? "Salvar cadastro" : "Salvar alterações";
-            const outros = alm.pessoas.filter(x => !p || x.id !== p.id), m = almMatch(amostras[0], outros);
-            const pare = m.p && m.d < ALM_LIMIAR - 0.05;
-            stx(st, pare ? `Atenção: esse rosto é muito parecido com ${m.p.nome}${m.p.registro ? ` (Reg. ${m.p.registro})` : ""}. Confira se não é a mesma pessoa.` : "Rosto lido. Agora é só salvar.", !!pare);
-          } else info.textContent = temRosto() ? "✓ Rosto cadastrado" : "Rosto ainda não lido";
         } catch (e) { stx(st, almErroCam(e), true); cam.hidden = true; info.textContent = "Rosto ainda não lido"; }
         finally { parar(); ler.disabled = false; setTimeout(() => { if (!rodando) cam.hidden = true; }, 900); }
       };
@@ -4458,7 +4498,7 @@ body.totem-on{overflow:hidden}
         el("div", { class: "alm-two" }, campo("Nº de registro", reg), campo("Centro de custo", cc)), ccs,
         campo("Empresa", emp), emps,
         el("label", { class: "alm-check" }, cons, el("span", {}, "A pessoa autorizou o uso do rosto só para registrar as refeições. O app guarda um código numérico do rosto, não a foto, e apaga tudo ao excluir o cadastro.")),
-        cam, el("div", { class: "alm-rosto" }, ler, info),
+        cam, el("div", { class: "alm-rosto" }, ler, cel, info),
         el("label", { class: "alm-check" }, ativo, el("span", {}, "Ativo (pode fazer refeições)")), salvar, st);
       if (!novo) {
         let arm = false;
@@ -4470,7 +4510,48 @@ body.totem-on{overflow:hidden}
         };
         sheet.append(del);
       }
-    }, () => { rodando = false; stopCam?.(); });
+    }, () => { rodando = false; stopCam?.(); cancelaPed(); });
+  }
+
+  // ---------- celular: lê o rosto pedido pelo computador ----------
+  let coletor = null;
+  function almColetor(ref, x) {
+    if (coletor || totem) return;
+    coletor = ref.id;
+    let vivo = true, stop = null, unsub = null;
+    almSheet("Ler rosto", (sheet, close) => {
+      const video = el("video", { class: "alm-video", autoplay: "", muted: "", playsinline: "" });
+      const guia = el("div", { class: "alm-guia" }, "Abrindo a câmera…");
+      let lado = lsGet("alm.camCad", "environment");
+      const troca = almTrocaBtn("alm.camCad", "environment", async novo => { lado = novo; try { stop?.(); stop = await almCamera(video, lado, 480); } catch {} });
+      const cam = el("div", { class: "alm-cam" }, video, el("div", { class: "alm-oval" }), guia, troca);
+      const st = el("div", { class: "status", role: "status" });
+      const denovo = el("button", { type: "button", class: "primary", hidden: "" }, "Tentar de novo");
+      const cancelar = el("button", { type: "button", class: "ghost" }, "Cancelar");
+      cancelar.onclick = () => { ref.update({ status: "recusado" }).catch(() => {}); close(); };
+      sheet.append(el("p", { style: "margin:0;font-size:17px" }, el("b", {}, x.nome), x.registro ? ` · Reg. ${x.registro}` : ""),
+        el("p", { class: "muted", style: "margin:0" }, "Pedido do computador. A pessoa só olha para a câmera."), cam, denovo, cancelar, st);
+      // se o computador cancelar, fecha aqui também
+      unsub = ref.onSnapshot(sn => { if (!sn.exists || sn.data().status === "recusado") close(); }, () => {});
+      const ler = async () => {
+        denovo.hidden = true; stx(st, "");
+        try { const C = window.AudioContext || window.webkitAudioContext; if (C && !almBeep.c) almBeep.c = new C(); almBeep.c?.resume?.(); } catch {}
+        try {
+          ref.update({ status: "lendo", leitor: ALM_DEV }).catch(() => {});
+          const [f, s] = await Promise.all([almLib(), stop ? Promise.resolve(stop) : almCamera(video, lado, 480)]);
+          stop = s; if (!vivo) return;
+          const am = await almCaptura(f, video, guia, () => vivo);
+          if (!vivo) return;
+          if (am.length === 3) {
+            await ref.update({ status: "lido", rosto: am.map(f32ToB64), lidoEm: new Date().toISOString() });
+            guia.textContent = "✓ Rosto enviado"; stx(st, "Rosto enviado para o computador."); almBeep(true);
+            setTimeout(close, 1200);
+          } else { guia.textContent = "Não deu para ler"; stx(st, "Melhore a luz e aproxime o rosto.", true); denovo.hidden = false; }
+        } catch (e) { stx(st, almErroCam(e), true); denovo.hidden = false; }
+      };
+      denovo.onclick = ler;
+      ler();
+    }, () => { vivo = false; stop?.(); unsub?.(); coletor = null; });
   }
 
   // ---------- registro manual (quando o rosto não é reconhecido) ----------

@@ -49,6 +49,10 @@ service cloud.firestore {
     match /usuarios/{uid}/almoco_reg/{id} {
       allow read, write: if admDe(uid);
     }
+    // pedidos de leitura do rosto entre aparelhos (computador pede, celular lê)
+    match /usuarios/{uid}/almoco_pedidos/{id} {
+      allow read, write: if admDe(uid);
+    }
 
     // Finanças da família: a pessoa liberada lê e escreve junto com o dono
     match /usuarios/{uid}/fin_lanc/{id} {
