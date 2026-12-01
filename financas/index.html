@@ -834,11 +834,10 @@ body.totem-on{overflow:hidden}
 .tt-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .tt-top small{display:block;color:rgba(255,255,255,.7);font-size:13px;margin-top:2px}
 .tt-clock{font-size:28px;font-weight:700;letter-spacing:-.02em}
-.tt-exit{white-space:nowrap;background:rgba(255,255,255,.1);color:rgba(255,255,255,.75);border:1px solid rgba(255,255,255,.2);border-radius:99px;padding:8px 14px;font-size:13px;position:relative;overflow:hidden}
-.tt-exit.hold::after{content:"";position:absolute;inset:0;background:rgba(255,255,255,.25);transform-origin:left;animation:tt-hold 1.5s linear forwards}
-@keyframes tt-hold{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.tt-exit{white-space:nowrap;background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:99px;padding:10px 18px;min-height:44px;font-size:15px;font-weight:600;cursor:pointer}
+.tt-exit:active{background:rgba(255,255,255,.3)}
 .tt-stage{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;min-height:0}
-.tt-cam{max-width:min(420px,78vw);max-height:56vh;width:auto;height:100%;box-shadow:0 20px 60px -20px rgba(124,58,237,.6)}
+.tt-cam{width:min(420px,86vw,calc(52dvh * .75));height:auto;max-width:none;aspect-ratio:3/4;flex:none;box-shadow:0 20px 60px -20px rgba(124,58,237,.6)}
 .tt-msg{text-align:center;display:flex;flex-direction:column;gap:6px;min-height:84px;padding:12px 18px;border-radius:20px;transition:background .25s}
 .tt-msg b{font-size:clamp(22px,5.5vw,34px);font-weight:700;letter-spacing:-.02em}
 .tt-msg small{font-size:clamp(14px,3.6vw,18px);color:rgba(255,255,255,.78)}
@@ -4301,7 +4300,8 @@ body.totem-on{overflow:hidden}
     almSheet(novo ? "Cadastrar pessoa" : "Editar cadastro", (sheet, close) => {
       almLib().catch(() => {});        // prepara o reconhecimento enquanto os campos são preenchidos
       const nome = el("input", { type: "text", value: d.nome || "", placeholder: "Nome completo", autocomplete: "off" });
-      const reg = el("input", { type: "text", value: d.registro || "", placeholder: "Ex.: 1234", inputmode: "numeric", autocomplete: "off" });
+      const reg = el("input", { type: "text", value: d.registro || "", placeholder: "Ex.: 123456", inputmode: "numeric", autocomplete: "off", maxlength: "6" });
+      reg.oninput = () => { const v = reg.value.replace(/\D/g, "").slice(0, 6); if (v !== reg.value) reg.value = v; };
       const ccs = el("datalist", { id: "almCcList" }, ...almCentros().map(c => el("option", { value: c })));
       const cc = el("input", { type: "text", value: d.centroCusto || "", placeholder: "08FLMUC067", list: "almCcList", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", maxlength: "10" });
       cc.oninput = () => { const v = cc.value.toUpperCase().replace(/[^0-9A-Z]/g, ""); if (v !== cc.value) cc.value = v; };
@@ -4362,6 +4362,7 @@ body.totem-on{overflow:hidden}
       salvar.onclick = async () => {
         const n = nome.value.trim(), rg = reg.value.trim(), c = cc.value.trim().toUpperCase(), e = emp.value.trim();
         if (!n || !rg || !c || !e) { stx(st, "Preencha nome, nº de registro, centro de custo e empresa.", true); return; }
+        if (!/^\d{6}$/.test(rg)) { stx(st, "O nº de registro tem 6 dígitos (ex.: 123456).", true); reg.focus(); return; }
         if (!ALM_CC.test(c)) { stx(st, "Centro de custo no formato 08FLMUC067: 2 números, 5 letras e 3 números.", true); cc.focus(); return; }
         const dup = alm.pessoas.find(x => (!p || x.id !== p.id) && String(x.registro || "").trim().toLowerCase() === rg.toLowerCase());
         if (dup) { stx(st, `O nº de registro ${rg} já é de ${dup.nome}.`, true); reg.focus(); return; }
@@ -4420,7 +4421,7 @@ body.totem-on{overflow:hidden}
   let totem = null;
   function almTotemInfo() {
     if (!totem) return;
-    totem.cont.textContent = `${alm.hoje.length} ${alm.hoje.length === 1 ? "almoço" : "almoços"} hoje`;
+    totem.cont.textContent = `${alm.hoje.length} ${alm.hoje.length === 1 ? "refeição" : "refeições"} hoje`;
     totem.ult.textContent = "";
     [...alm.hoje].sort((a, b) => (b.em || "").localeCompare(a.em || "")).slice(0, 4)
       .forEach(r => totem.ult.append(el("li", {}, el("b", {}, r.hora), ` ${r.nome}`, el("small", {}, r.empresa))));
@@ -4451,11 +4452,11 @@ body.totem-on{overflow:hidden}
     const video = el("video", { class: "alm-video", autoplay: "", muted: "", playsinline: "" });
     const msg = el("div", { class: "tt-msg" }, el("b", {}, "Preparando…"), el("small", {}, "Carregando o reconhecimento facial"));
     const relogio = el("div", { class: "tt-clock num" }), cont = el("div", { class: "tt-count" }), ult = el("ul", { class: "tt-last" });
-    const sair = el("button", { type: "button", class: "tt-exit", "aria-label": "Sair do check-in (segure)" }, "Segure para sair");
+    const sair = el("button", { type: "button", class: "tt-exit", "aria-label": "Sair do check-in" }, "✕ Sair");
     const box = el("div", { class: "alm-totem", role: "dialog", "aria-modal": "true", "aria-label": "Check-in de refeições" },
       el("div", { class: "tt-top" }, el("div", {}, el("span", { class: "logo" }, "SPLOG/Adonai", el("i", { "aria-hidden": "true" })), el("small", {}, "Check-in de refeições")), relogio, sair),
       el("div", { class: "tt-stage" }, el("div", { class: "alm-cam tt-cam" }, video, el("div", { class: "alm-oval" }),
-        almTrocaBtn("alm.camTotem", "user", async novo => { if (!totem) return; try { totem.stop?.(); totem.stop = await almCamera(video, novo); } catch (e) { diz("Câmera indisponível", almErroCam(e), "bad"); } })), msg),
+        almTrocaBtn("alm.camTotem", "user", async novo => { if (!totem) return; try { totem.stop?.(); totem.stop = await almCamera(video, novo, 480); } catch (e) { diz("Câmera indisponível", almErroCam(e), "bad"); } })), msg),
       el("div", { class: "tt-side" }, cont, ult));
     document.body.append(box); document.body.classList.add("sheet-open", "totem-on");
     totem = { box, msg, cont, ult, stop: null, on: true, lock: null, tick: null };
@@ -4468,59 +4469,52 @@ body.totem-on{overflow:hidden}
       box.remove(); document.body.classList.remove("totem-on"); if (!document.querySelector(".sheet-back:not([hidden])")) document.body.classList.remove("sheet-open");
       totem = null; renderAll();
     };
-    // sair só segurando 1,5 s (evita que alguém feche sem querer)
-    let hold = null, t0 = 0;
-    sair.onpointerdown = () => { sair.classList.add("hold"); t0 = Date.now(); hold = setTimeout(fechar, 1500); };
-    sair.addEventListener("pointerup", () => { sair.classList.remove("hold"); clearTimeout(hold); if (t0 && Date.now() - t0 >= 1400) fechar(); t0 = 0; });
-    ["pointerleave", "pointercancel"].forEach(ev => sair.addEventListener(ev, () => { sair.classList.remove("hold"); clearTimeout(hold); t0 = 0; }));
-    sair.onkeydown = e => { if (e.key === "Enter" || e.key === " ") fechar(); };
+    sair.onclick = fechar;
     const diz = (t, s, tom) => { msg.className = "tt-msg " + (tom || ""); msg.textContent = ""; msg.append(el("b", {}, t), s ? el("small", {}, s) : ""); };
     try {
       const f = await almLib(); if (!totem) return;
-      totem.stop = await almCamera(video, lsGet("alm.camTotem", "user")); if (!totem) { return; }
+      totem.stop = await almCamera(video, lsGet("alm.camTotem", "user"), 480); if (!totem) { totem?.stop?.(); return; }
       try { totem.lock = await navigator.wakeLock?.request("screen"); } catch {}
     } catch (e) { diz("Câmera indisponível", almErroCam(e), "bad"); return; }
     const f = await almLib();
-    // estados: procurando -> reconhecido (pede para virar o rosto) -> confirmado
-    let cand = null, seen = 0, yaw0 = null, since = 0, desconhecido = 0, pausa = 0, recentes = {};
+    // a pessoa só olha para a câmera: duas leituras seguidas da mesma pessoa registram a refeição
+    const espera = ms => new Promise(z => setTimeout(z, ms));
+    let cand = null, visto = 0, desconhecido = 0, pausa = 0, recentes = {};
     diz("Olhe para a câmera", "Aproxime o rosto até ele caber no círculo");
     while (totem && totem.on) {
-      if (document.hidden) { await new Promise(z => setTimeout(z, 500)); continue; }
+      if (document.hidden) { await espera(500); continue; }
       const agora = Date.now();
-      if (agora < pausa) { await new Promise(z => setTimeout(z, 150)); continue; }
+      if (agora < pausa) { await espera(150); continue; }
       let r = null;
-      try { r = await almDetect(f, video, 224, 80); } catch { r = null; }
+      try { r = await almDetect(f, video, 224, 60); } catch { r = null; }
       if (!totem) break;
-      if (!r || r.w < 80) {
-        if (cand && agora - since > 2500) cand = null;
-        if (!cand) { desconhecido = 0; diz("Olhe para a câmera", r ? "Chegue um pouco mais perto" : "Aproxime o rosto até ele caber no círculo"); }
-        await new Promise(z => setTimeout(z, 200)); continue;
+      if (!r || r.w < 60) {
+        cand = null; desconhecido = 0;
+        diz("Olhe para a câmera", r ? "Chegue um pouco mais perto" : "Aproxime o rosto até ele caber no círculo");
+        await espera(150); continue;
       }
       const lista = ativos();
-      if (!lista.length) { diz("Nenhuma pessoa cadastrada", "Cadastre as pessoas na aba Restaurante", "bad"); await new Promise(z => setTimeout(z, 1500)); continue; }
+      if (!lista.length) { diz("Nenhuma pessoa cadastrada", "Cadastre as pessoas na aba Restaurante", "bad"); await espera(1500); continue; }
       const m = almMatch(r.desc, lista);
       const bom = m.p && m.d < ALM_LIMIAR && m.d2 - m.d >= ALM_MARGEM;
       if (!bom) {
         cand = null;
-        if (++desconhecido >= 6) { diz("Rosto não reconhecido", "Procure o responsável para registrar", "bad"); almBeep(false); pausa = Date.now() + 2500; desconhecido = 0; }
+        if (++desconhecido >= 8) { diz("Rosto não reconhecido", "Procure o responsável para registrar", "bad"); almBeep(false); pausa = Date.now() + 2500; desconhecido = 0; }
         else diz("Reconhecendo…", "Fique parado olhando para a câmera");
         continue;
       }
       desconhecido = 0;
-      if (recentes[m.p.id] && agora - recentes[m.p.id] < 8000) { await new Promise(z => setTimeout(z, 250)); continue; }
+      if (recentes[m.p.id] && agora - recentes[m.p.id] < 8000) { await espera(250); continue; }
       const ja = almJa(m.p.id);
       if (ja) { diz(`${m.p.nome.split(" ")[0]}, sua refeição de hoje já foi registrada`, `Registrado às ${ja.hora}`, "warn"); almBeep(false); recentes[m.p.id] = agora; pausa = Date.now() + 2500; cand = null; continue; }
-      if (!cand || cand.id !== m.p.id) { cand = m.p; seen = 1; yaw0 = r.yaw; since = agora; diz(`Olá, ${m.p.nome.split(" ")[0]}!`, "Vire o rosto devagar para um lado"); continue; }
-      seen++;
-      // prova de vida: o rosto precisa virar (uma foto parada não vira)
-      if (Math.abs(r.yaw - yaw0) > 0.12 && seen >= 2) {
-        const p = cand; cand = null; recentes[p.id] = agora;
-        try {
-          const reg = await almRegistrar(p, "facial", { dist: Math.round(m.d * 1000) / 1000 });
-          diz(`✓ Boa refeição, ${p.nome.split(" ")[0]}!`, `${p.empresa} · ${reg.hora}`, "ok"); almBeep(true); almTotemInfo();
-        } catch { diz("Não foi possível registrar", "Tente de novo ou procure o responsável", "bad"); almBeep(false); }
-        pausa = Date.now() + 2600;
-      } else if (agora - since > 7000) { cand = null; diz("Vamos de novo", "Olhe para a câmera e vire o rosto devagar"); }
+      if (!cand || cand.id !== m.p.id) { cand = m.p; visto = 1; diz(`Olá, ${m.p.nome.split(" ")[0]}!`, "Fique parado um instante"); continue; }
+      if (++visto < 2) continue;
+      const p = cand; cand = null; recentes[p.id] = agora;
+      try {
+        const reg = await almRegistrar(p, "facial", { dist: Math.round(m.d * 1000) / 1000 });
+        diz(`✓ Boa refeição, ${p.nome.split(" ")[0]}!`, `${[p.registro && `Reg. ${p.registro}`, p.centroCusto || p.empresa].filter(Boolean).join(" · ")} · ${reg.hora}`, "ok"); almBeep(true); almTotemInfo();
+      } catch { diz("Não foi possível registrar", "Tente de novo ou procure o responsável", "bad"); almBeep(false); }
+      pausa = Date.now() + 2200;
     }
   }
 
