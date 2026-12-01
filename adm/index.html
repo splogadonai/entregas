@@ -813,19 +813,16 @@ nav.views a .nl-long{display:none}
 .alm-cam{position:relative;width:100%;max-width:340px;aspect-ratio:3/4;margin:0 auto;border-radius:22px;overflow:hidden;background:#0b0618}
 .alm-cam[hidden]{display:none}
 .alm-video{width:100%;height:100%;object-fit:cover;display:block}
-.alm-cam{container-type:size}
-.alm-video.deitado{position:absolute;top:50%;left:50%;width:100cqh;height:100cqw;max-width:none}
-.alm-swap.alm-rot{right:auto;left:10px}
-.tt-cam .alm-swap.alm-rot{left:12px;right:auto}
+.alm-video.mirror{transform:scaleX(-1)}
+.alm-sheet .alm-cam{flex:none}
+.alm-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.alm-two .field{min-width:0}
 .alm-swap{position:absolute;top:10px;right:10px;z-index:2;display:flex;align-items:center;gap:6px;padding:7px 11px;border-radius:99px;border:1px solid rgba(255,255,255,.35);background:rgba(11,6,24,.55);color:#fff;font-size:12.5px;font-weight:600;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .alm-swap svg{width:18px;height:18px}
 .tt-cam .alm-swap{top:12px;right:12px}
 .alm-oval{position:absolute;inset:14% 18% 18%;border-radius:50%;border:3px solid rgba(255,255,255,.85);box-shadow:0 0 0 999px rgba(11,6,24,.35)}
 .alm-guia{position:absolute;left:0;right:0;bottom:10px;text-align:center;color:#fff;font-weight:600;font-size:15px;text-shadow:0 1px 6px rgba(0,0,0,.6);padding:0 12px}
 .alm-rosto{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.alm-dots{display:flex;gap:6px}
-.alm-dots i{width:12px;height:12px;border-radius:50%;background:var(--fill);border:1.5px solid var(--line);transition:background .2s,transform .2s}
-.alm-dots i.on{background:var(--ok);border-color:var(--ok);transform:scale(1.1)}
 .sheet-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .sheet-head h2{margin:0;font-size:20px}
 .alm-sheet .sheet{display:flex;flex-direction:column;gap:14px;padding:20px}
@@ -4197,51 +4194,39 @@ body.totem-on{overflow:hidden}
     }).catch(e => { alm.lib = null; throw e; });
     return alm.lib;
   }
-  // imagem que vai para o reconhecimento: o próprio vídeo, ou uma cópia girada quando a câmera entrega a imagem deitada
-  function almFonte(video) {
-    const rot = +video.dataset.rot || 0, w = video.videoWidth, h = video.videoHeight;
-    if (!rot || !w) return video;
-    const c = video._cv || (video._cv = document.createElement("canvas")), x = c.getContext("2d"), deitado = rot % 180 !== 0;
-    c.width = deitado ? h : w; c.height = deitado ? w : h;
-    x.setTransform(1, 0, 0, 1, 0, 0); x.translate(c.width / 2, c.height / 2); x.rotate(rot * Math.PI / 180); x.drawImage(video, -w / 2, -h / 2);
-    return c;
-  }
   // acha o rosto e os pontos (rápido). O código do rosto (a parte pesada) só é calculado se o rosto tiver ao menos minW px.
   async function almDetect(f, video, size = 224, minW = 0) {
     if (!video.videoWidth) return null;
-    const fonte = almFonte(video);
-    const r = await f.detectSingleFace(fonte, new f.TinyFaceDetectorOptions({ inputSize: size, scoreThreshold: 0.5 })).withFaceLandmarks(true);
+    const r = await f.detectSingleFace(video, new f.TinyFaceDetectorOptions({ inputSize: size, scoreThreshold: 0.5 })).withFaceLandmarks(true);
     if (!r) return null;
     const lm = r.landmarks, mid = pts => pts.reduce((a, p) => ({ x: a.x + p.x / pts.length, y: a.y + p.y / pts.length }), { x: 0, y: 0 });
     const le = mid(lm.getLeftEye()), re = mid(lm.getRightEye()), nose = lm.getNose()[3];
     const yaw = (nose.x - (le.x + re.x) / 2) / Math.max(1, Math.abs(re.x - le.x));       // ~0 de frente; muda ao virar o rosto
-    const getDesc = async () => { const [face] = await f.extractFaces(fonte, [r.alignedRect]); return f.computeFaceDescriptor(face); };
+    const getDesc = async () => { const [face] = await f.extractFaces(video, [r.alignedRect]); return f.computeFaceDescriptor(face); };
     const w = r.detection.box.width;
     return { desc: w >= minW ? await getDesc() : null, getDesc, yaw, w, score: r.detection.score };
   }
-  // carrega o reconhecimento por trás, sem travar a tela (quando o aparelho estiver livre)
-  const almPreload = () => (window.requestIdleCallback || (fn => setTimeout(fn, 600)))(() => almLib().catch(() => {}));
-  // giro da imagem (0, 90, 180, 270), guardado no aparelho para cada câmera
-  const almRotKey = facing => `alm.rot.${facing === "environment" ? "tras" : "frente"}`;
-  function almAplicaGiro(video) {
-    const rot = +video.dataset.rot || 0, mir = video.dataset.mirror === "1";
-    video.classList.toggle("deitado", rot % 180 !== 0);
-    video.style.transform = `${rot % 180 ? "translate(-50%,-50%) " : ""}rotate(${rot}deg)${mir ? " scaleX(-1)" : ""}`;
+  // só baixa os arquivos do reconhecimento por trás (não roda nada, não pesa a tela); abrir o cadastro fica rápido
+  function almPrefetch() {
+    if (alm.pref) return; alm.pref = true;
+    (window.requestIdleCallback || (fn => setTimeout(fn, 1500)))(() => {
+      const M = `${FACE_URL}/model/`;
+      [`${FACE_URL}/dist/face-api.js`, ...["tiny_face_detector_model", "face_landmark_68_tiny_model", "face_recognition_model"].flatMap(n => [`${M}${n}-weights_manifest.json`, `${M}${n}.bin`])]
+        .forEach(u => fetch(u, { priority: "low" }).catch(() => {}));
+    });
   }
   // facing: "environment" (câmera de trás) ou "user" (câmera da frente). Só a da frente aparece espelhada.
-  async function almCamera(video, facing = "user") {
+  async function almCamera(video, facing = "user", larg = 640) {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("sem-camera");
     let st;
-    try { st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: facing }, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }); }
+    const tam = { width: { ideal: larg }, height: { ideal: Math.round(larg * 0.75) } };
+    try { st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: facing }, ...tam }, audio: false }); }
     catch (e) {
       if (e && (e.name === "NotAllowedError" || e.name === "SecurityError")) throw e;
-      st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });   // aparelho com uma câmera só
+      st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, ...tam }, audio: false });   // aparelho com uma câmera só
     }
     const real = st.getVideoTracks()[0]?.getSettings?.().facingMode || facing;
-    video.dataset.mirror = real !== "environment" ? "1" : "0";
-    video.dataset.rot = String(lsGet(almRotKey(facing), 0));
-    video.dataset.facing = facing;
-    almAplicaGiro(video);
+    video.classList.toggle("mirror", real !== "environment");
     video.srcObject = st; video.muted = true; video.playsInline = true; video.setAttribute("playsinline", "");
     await video.play().catch(() => {});
     for (let i = 0; i < 40 && !video.videoWidth; i++) await new Promise(z => setTimeout(z, 75));   // espera a 1ª imagem
@@ -4252,16 +4237,6 @@ body.totem-on{overflow:hidden}
     const b = el("button", { type: "button", class: "alm-swap", "aria-label": "Trocar câmera (frente/trás)", title: "Trocar câmera" });
     b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5h2.5L8 6.5h8l1.5 2H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9.5a1 1 0 0 1 1-1z"/><path d="M9 13.2a3 3 0 0 1 5.2-2"/><path d="M15 12.8a3 3 0 0 1-5.2 2"/><path d="M14.4 9.6v1.8h-1.8M9.6 16.4v-1.8h1.8"/></svg><span>Trocar câmera</span>';
     b.onclick = () => { const novo = lsGet(chave, padrao) === "user" ? "environment" : "user"; lsSet(chave, novo); aoTrocar(novo); };
-    return b;
-  }
-  // botão para girar a imagem quando a câmera do aparelho entrega a imagem deitada
-  function almGiraBtn(video) {
-    const b = el("button", { type: "button", class: "alm-swap alm-rot", "aria-label": "Girar a imagem da câmera", title: "Girar imagem" });
-    b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg><span>Girar imagem</span>';
-    b.onclick = () => {
-      const rot = ((+video.dataset.rot || 0) + 90) % 360;
-      video.dataset.rot = String(rot); lsSet(almRotKey(video.dataset.facing || "user"), rot); almAplicaGiro(video);
-    };
     return b;
   }
   const almErroCam = e => e && e.message === "lib" ? "Não foi possível carregar o reconhecimento facial. Verifique a internet (só é preciso na primeira vez)."
@@ -4288,12 +4263,19 @@ body.totem-on{overflow:hidden}
       if (day !== alm.day) return; alm.dia = s.docs.map(d => ({ id: d.id, ...d.data() })); renderAll();
     }, () => {});
   }
+  const ALM_CC = /^\d{2}[A-Z]{5}\d{3}$/;                 // centro de custo: 08FLMUC067
+  const almCentros = () => [...new Set(alm.pessoas.map(p => (p.centroCusto || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const almPes = id => alm.pessoas.find(p => p.id === id);
+  const almCcDe = r => r.centroCusto || almPes(r.pessoaId)?.centroCusto || "";
+  const almRegDe = r => r.registro || almPes(r.pessoaId)?.registro || "";
+  const almInfo = (x, ...mais) => [almRegDe(x) && `Reg. ${almRegDe(x)}`, almCcDe(x), ...mais].filter(Boolean).join(" · ");
   const almRegsDia = () => alm.day === todayIso() ? alm.hoje : alm.dia;
   const almEmpresas = () => [...new Set(alm.pessoas.map(p => (p.empresa || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   async function almRegistrar(p, metodo, extra = {}) {
     const agora = new Date(), day = iso(agora), id = `${day}__${p.id}`;
     const srv = window.firebase?.firestore?.FieldValue?.serverTimestamp?.() ?? agora.toISOString();
     const body = { data: day, hora: `${pad(agora.getHours())}:${pad(agora.getMinutes())}`, pessoaId: p.id, nome: p.nome || "", empresa: p.empresa || "",
+      registro: p.registro || "", centroCusto: p.centroCusto || "",
       metodo, em: agora.toISOString(), emSrv: srv, por: state.email || "", ...extra };
     alm.hoje = [...alm.hoje.filter(r => r.id !== id), { id, ...body }];          // aparece na hora, mesmo sem internet
     await state.db.collection("almoco_reg").doc(id).set(body);
@@ -4314,73 +4296,78 @@ body.totem-on{overflow:hidden}
 
   // ---------- cadastro (novo ou editar) ----------
   function almCadastro(p) {
-    const novo = !p, d = p ? { ...p } : { nome: "", empresa: "", ativo: true };
+    const novo = !p, d = p ? { ...p } : { nome: "", registro: "", centroCusto: "", empresa: "", ativo: true };
     let stopCam = null, rodando = false, amostras = [];
     almSheet(novo ? "Cadastrar pessoa" : "Editar cadastro", (sheet, close) => {
-      const nome = el("input", { type: "text", value: d.nome, placeholder: "Nome completo", autocomplete: "off" });
-      const lista = el("datalist", { id: "almEmpList" }, ...almEmpresas().map(e => el("option", { value: e })));
-      const emp = el("input", { type: "text", value: d.empresa, placeholder: "Ex.: Pedreira Boa Vista", list: "almEmpList", autocomplete: "off" });
+      almLib().catch(() => {});        // prepara o reconhecimento enquanto os campos são preenchidos
+      const nome = el("input", { type: "text", value: d.nome || "", placeholder: "Nome completo", autocomplete: "off" });
+      const reg = el("input", { type: "text", value: d.registro || "", placeholder: "Ex.: 1234", inputmode: "numeric", autocomplete: "off" });
+      const ccs = el("datalist", { id: "almCcList" }, ...almCentros().map(c => el("option", { value: c })));
+      const cc = el("input", { type: "text", value: d.centroCusto || "", placeholder: "08FLMUC067", list: "almCcList", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", maxlength: "10" });
+      cc.oninput = () => { const v = cc.value.toUpperCase().replace(/[^0-9A-Z]/g, ""); if (v !== cc.value) cc.value = v; };
+      const emps = el("datalist", { id: "almEmpList" }, ...almEmpresas().map(e => el("option", { value: e })));
+      const emp = el("input", { type: "text", value: d.empresa || "", placeholder: "Ex.: Pedreira Boa Vista", list: "almEmpList", autocomplete: "off" });
       const ativo = el("input", { type: "checkbox" }); ativo.checked = d.ativo !== false;
       const cons = el("input", { type: "checkbox" }); cons.checked = !!d.consentimento;
       const st = el("div", { class: "status", role: "status" });
       const video = el("video", { class: "alm-video", autoplay: "", muted: "", playsinline: "" });
-      const guia = el("div", { class: "alm-guia" }, "Toque em “Ler rosto”");
-      const dots = el("div", { class: "alm-dots" }, ...[0, 1, 2].map(() => el("i")));
+      const guia = el("div", { class: "alm-guia" }, "Olhe para a câmera");
       let lado = lsGet("alm.camCad", "environment");
       const troca = almTrocaBtn("alm.camCad", "environment", async novo => {
         lado = novo; if (!rodando) return;
-        try { stopCam?.(); stopCam = await almCamera(video, lado); } catch (e) { stx(st, almErroCam(e), true); }
+        try { stopCam?.(); stopCam = await almCamera(video, lado, 480); } catch (e) { stx(st, almErroCam(e), true); }
       });
-      const cam = el("div", { class: "alm-cam", hidden: "" }, video, el("div", { class: "alm-oval" }), guia, troca, almGiraBtn(video));
-      almPreload();
+      const cam = el("div", { class: "alm-cam", hidden: "" }, video, el("div", { class: "alm-oval" }), guia, troca);
       const temRosto = () => amostras.length === 3 || (!novo && (d.rosto || []).length);
-      const ler = el("button", { type: "button", class: "ghost" }, novo || !(d.rosto || []).length ? "Ler rosto" : "Ler o rosto de novo");
+      const ler = el("button", { type: "button", class: "ghost" }, temRosto() ? "Ler o rosto de novo" : "Ler rosto");
+      const info = el("small", { class: "muted" }, temRosto() ? "✓ Rosto cadastrado" : "A pessoa só olha para a câmera por 2 segundos");
       const salvar = el("button", { type: "button", class: "primary" }, novo ? "Salvar cadastro" : "Salvar alterações");
-      const pinta = () => { [...dots.children].forEach((x, i) => x.classList.toggle("on", i < amostras.length)); };
       const parar = () => { rodando = false; stopCam?.(); stopCam = null; };
       ler.onclick = async () => {
         if (rodando) return;
         if (!cons.checked) { stx(st, "Marque a autorização da pessoa antes de ler o rosto.", true); return; }
-        amostras = []; pinta(); cam.hidden = false; rodando = true; ler.disabled = true;
+        amostras = []; cam.hidden = false; rodando = true; ler.disabled = true; stx(st, "");
+        guia.textContent = "Abrindo a câmera…"; info.textContent = "Lendo…";
         try { const C = window.AudioContext || window.webkitAudioContext; if (C && !almBeep.c) almBeep.c = new C(); almBeep.c?.resume?.(); } catch {}
         try {
-          guia.textContent = "Carregando o reconhecimento…";
-          const f = await almLib(); stopCam = await almCamera(video, lado);
-          const passos = ["Rosto de frente para a câmera", "Vire um pouco o rosto para um lado", "Agora um pouco para o outro lado"];
+          // câmera e reconhecimento abrem ao mesmo tempo
+          const [f, s] = await Promise.all([almLib(), almCamera(video, lado, 480)]);
+          stopCam = s; if (!rodando) { s(); return; }
           const espera = ms => new Promise(z => setTimeout(z, ms));
-          const t0 = Date.now(); let ult = 0, yaws = [];
-          guia.textContent = passos[0];
+          const t0 = Date.now(); let ult = 0;
+          guia.textContent = "Olhe para a câmera";
           while (rodando && amostras.length < 3) {
-            if (Date.now() - t0 > 30000) { stx(st, "Não deu para ler o rosto. Melhore a luz, aproxime o rosto e toque em “Ler rosto” de novo. Se a imagem estiver deitada, toque em “Girar imagem”.", true); break; }
+            if (Date.now() - t0 > 25000) { stx(st, "Não deu para ler o rosto. Melhore a luz, aproxime o rosto e tente de novo.", true); break; }
             let r = null;
             try { r = await almDetect(f, video, 224, Infinity); } catch { r = null; }
             if (!rodando) break;
-            const n = amostras.length;
-            if (!r) { guia.textContent = Date.now() - t0 > 6000 ? "Não achei o rosto. Imagem deitada? Toque em “Girar imagem”" : passos[n]; await espera(60); continue; }
-            if (r.w < 60) { guia.textContent = "Chegue um pouco mais perto"; await espera(60); continue; }
-            guia.textContent = passos[n];
-            // 2ª e 3ª leitura: espera o rosto virar um pouco (ou aceita depois de 1,5 s, para nunca travar)
-            const desde = Date.now() - ult, virou = !n || yaws.every(y => Math.abs(r.yaw - y) > 0.08);
-            if (n && (desde < 350 || (!virou && desde < 1500))) { await espera(40); continue; }
+            if (!r) { guia.textContent = "Olhe para a câmera"; await espera(60); continue; }
+            if (r.w < 50) { guia.textContent = "Chegue um pouco mais perto"; await espera(60); continue; }
+            if (Date.now() - ult < 250) { await espera(30); continue; }
+            guia.textContent = "Fique parado…";
             let desc = null;
             try { desc = await r.getDesc(); } catch { desc = null; }
-            if (!desc || (n && faceDist(desc, amostras[0]) > 0.6)) { await espera(60); continue; }
-            amostras.push(desc); yaws.push(r.yaw); ult = Date.now(); pinta(); almTick(); navigator.vibrate?.(30);
+            if (!desc || (amostras.length && faceDist(desc, amostras[0]) > 0.6)) continue;
+            amostras.push(desc); ult = Date.now(); almTick(); navigator.vibrate?.(20);
           }
           if (amostras.length === 3) {
-            guia.textContent = "✓ Rosto lido"; almBeep(true);
+            guia.textContent = "✓ Rosto lido"; info.textContent = "✓ Rosto lido"; ler.textContent = "Ler o rosto de novo"; almBeep(true);
             const outros = alm.pessoas.filter(x => !p || x.id !== p.id), m = almMatch(amostras[0], outros);
-            stx(st, m.p && m.d < ALM_LIMIAR - 0.05 ? `Atenção: esse rosto é muito parecido com ${m.p.nome} (${m.p.empresa}). Confira se não é a mesma pessoa.` : "Rosto lido. Agora é só salvar.", !!(m.p && m.d < ALM_LIMIAR - 0.05));
-          }
-        } catch (e) { stx(st, almErroCam(e), true); cam.hidden = true; }
+            const pare = m.p && m.d < ALM_LIMIAR - 0.05;
+            stx(st, pare ? `Atenção: esse rosto é muito parecido com ${m.p.nome}${m.p.registro ? ` (Reg. ${m.p.registro})` : ""}. Confira se não é a mesma pessoa.` : "Rosto lido. Agora é só salvar.", !!pare);
+          } else info.textContent = temRosto() ? "✓ Rosto cadastrado" : "Rosto ainda não lido";
+        } catch (e) { stx(st, almErroCam(e), true); cam.hidden = true; info.textContent = "Rosto ainda não lido"; }
         finally { parar(); ler.disabled = false; setTimeout(() => { if (!rodando) cam.hidden = true; }, 900); }
       };
       salvar.onclick = async () => {
-        const n = nome.value.trim(), e = emp.value.trim();
-        if (!n || !e) { stx(st, "Preencha o nome e a empresa.", true); return; }
+        const n = nome.value.trim(), rg = reg.value.trim(), c = cc.value.trim().toUpperCase(), e = emp.value.trim();
+        if (!n || !rg || !c || !e) { stx(st, "Preencha nome, nº de registro, centro de custo e empresa.", true); return; }
+        if (!ALM_CC.test(c)) { stx(st, "Centro de custo no formato 08FLMUC067: 2 números, 5 letras e 3 números.", true); cc.focus(); return; }
+        const dup = alm.pessoas.find(x => (!p || x.id !== p.id) && String(x.registro || "").trim().toLowerCase() === rg.toLowerCase());
+        if (dup) { stx(st, `O nº de registro ${rg} já é de ${dup.nome}.`, true); reg.focus(); return; }
         if (!cons.checked) { stx(st, "Sem a autorização da pessoa não dá para usar o reconhecimento facial.", true); return; }
         if (!temRosto()) { stx(st, "Leia o rosto da pessoa antes de salvar.", true); return; }
-        const body = { nome: n, empresa: e, ativo: ativo.checked, atualizadoEm: new Date().toISOString() };
+        const body = { nome: n, registro: rg, centroCusto: c, empresa: e, ativo: ativo.checked, atualizadoEm: new Date().toISOString() };
         if (amostras.length === 3) Object.assign(body, { rosto: amostras.map(f32ToB64), rostoEm: new Date().toISOString() });
         if (!d.consentimento) body.consentimento = { em: new Date().toISOString(), por: state.email || "", texto: "Autorizou o uso do rosto só para registrar as refeições." };
         salvar.disabled = true;
@@ -4391,9 +4378,11 @@ body.totem-on{overflow:hidden}
         } catch { salvar.disabled = false; stx(st, "Não foi possível salvar. Verifique a conexão.", true); }
       };
       const campo = (rot, inp) => el("label", { class: "field" }, el("span", { class: "label" }, rot), inp);
-      sheet.append(campo("Nome", nome), campo("Empresa", emp), lista,
+      sheet.append(campo("Nome", nome),
+        el("div", { class: "alm-two" }, campo("Nº de registro", reg), campo("Centro de custo", cc)), ccs,
+        campo("Empresa", emp), emps,
         el("label", { class: "alm-check" }, cons, el("span", {}, "A pessoa autorizou o uso do rosto só para registrar as refeições. O app guarda um código numérico do rosto, não a foto, e apaga tudo ao excluir o cadastro.")),
-        cam, el("div", { class: "alm-rosto" }, ler, dots, el("small", { class: "muted" }, temRosto() ? "Rosto cadastrado" : "3 leituras: de frente e virando um pouco")),
+        cam, el("div", { class: "alm-rosto" }, ler, info),
         el("label", { class: "alm-check" }, ativo, el("span", {}, "Ativo (pode fazer refeições)")), salvar, st);
       if (!novo) {
         let arm = false;
@@ -4466,7 +4455,7 @@ body.totem-on{overflow:hidden}
     const box = el("div", { class: "alm-totem", role: "dialog", "aria-modal": "true", "aria-label": "Check-in de refeições" },
       el("div", { class: "tt-top" }, el("div", {}, el("span", { class: "logo" }, "SPLOG/Adonai", el("i", { "aria-hidden": "true" })), el("small", {}, "Check-in de refeições")), relogio, sair),
       el("div", { class: "tt-stage" }, el("div", { class: "alm-cam tt-cam" }, video, el("div", { class: "alm-oval" }),
-        almTrocaBtn("alm.camTotem", "user", async novo => { if (!totem) return; try { totem.stop?.(); totem.stop = await almCamera(video, novo); } catch (e) { diz("Câmera indisponível", almErroCam(e), "bad"); } }), almGiraBtn(video)), msg),
+        almTrocaBtn("alm.camTotem", "user", async novo => { if (!totem) return; try { totem.stop?.(); totem.stop = await almCamera(video, novo); } catch (e) { diz("Câmera indisponível", almErroCam(e), "bad"); } })), msg),
       el("div", { class: "tt-side" }, cont, ult));
     document.body.append(box); document.body.classList.add("sheet-open", "totem-on");
     totem = { box, msg, cont, ult, stop: null, on: true, lock: null, tick: null };
@@ -4550,7 +4539,7 @@ body.totem-on{overflow:hidden}
       if (dia) head.append(el("button", { type: "button", class: "linkbtn", title: `Relatório do dia de ${e}`, onclick: () => almPdf({ a: dia, b: dia, empresa: e === "Sem empresa" ? "" : e, msg: (t, er) => stx($("almStatus"), t, er) }) }, "PDF"));
       const lista = el("div", { class: "alm-list" });
       re.slice(0, Math.max(0, resto)).forEach(r => lista.append(el("div", { class: "alm-row" },
-        el("span", { class: "num alm-h" }, r.hora || "–"), el("div", { class: "t" }, el("b", {}, r.nome), r.metodo !== "facial" && r.motivo ? el("small", {}, r.motivo) : null),
+        el("span", { class: "num alm-h" }, r.hora || "–"), el("div", { class: "t" }, el("b", {}, r.nome), (s => s ? el("small", {}, s) : null)(almInfo(r, r.metodo !== "facial" && r.motivo))),
         el("span", { class: "pill " + (r.metodo === "facial" ? "ok" : "warn") }, r.metodo === "facial" ? "Facial" : "Manual"))));
       resto -= re.length;
       if (lista.children.length) box.append(el("div", { class: "alm-emp-blk" }, head, lista));
@@ -4561,22 +4550,24 @@ body.totem-on{overflow:hidden}
   // ---------- gerar relatório na própria aba Almoço ----------
   function almRelCard() {
     const t = todayIso(), m = monthOf(alm.day);
-    const o = alm.rel || (alm.rel = { per: "dia", emp: "" });
+    const o = alm.rel || (alm.rel = { per: "dia", emp: "", cc: "" });
     const seg = (val, txt) => el("button", { type: "button", "aria-pressed": String(o.per === val), onclick: () => { o.per = val; renderAll(); } }, txt);
     const sel = el("select", { "aria-label": "Empresa do relatório" }, el("option", { value: "" }, "Todas as empresas"), ...almEmpresas().map(e => el("option", { value: e }, e)));
     sel.value = o.emp; sel.onchange = () => { o.emp = sel.value; };
+    const selCc = el("select", { "aria-label": "Centro de custo do relatório" }, el("option", { value: "" }, "Todos os centros de custo"), ...almCentros().map(c => el("option", { value: c }, c)));
+    selCc.value = o.cc || ""; selCc.onchange = () => { o.cc = selCc.value; };
     const st = () => $("almRelStatus");
-    const faz = fn => () => fn({ ...(o.per === "dia" ? { a: alm.day, b: alm.day } : { a: `${m}-01`, b: `${m}-${pad(daysIn(m))}` }), empresa: o.emp, msg: (tx, er) => stx(st(), tx, er) });
+    const faz = fn => () => fn({ ...(o.per === "dia" ? { a: alm.day, b: alm.day } : { a: `${m}-01`, b: `${m}-${pad(daysIn(m))}` }), empresa: o.emp, cc: o.cc, msg: (tx, er) => stx(st(), tx, er) });
     return admCard("Relatório de refeições", el("div", { class: "wrap", style: "gap:12px" },
       el("div", { class: "seg-ctl", role: "group", "aria-label": "Período do relatório" }, seg("dia", alm.day === t ? "Hoje" : `Dia ${short(alm.day)}`), seg("mes", monthLabel(m))),
-      el("label", { class: "field" }, el("span", { class: "label" }, "Empresa"), sel),
+      el("div", { class: "alm-two" }, el("label", { class: "field" }, el("span", { class: "label" }, "Empresa"), sel), el("label", { class: "field" }, el("span", { class: "label" }, "Centro de custo"), selCc)),
       el("div", { class: "adm-actions" }, el("button", { type: "button", class: "primary", onclick: faz(almPdf) }, "Gerar PDF"), el("button", { type: "button", class: "ghost", onclick: faz(almCsv) }, "Baixar planilha")),
       el("div", { class: "status", id: "almRelStatus", role: "status" })));
   }
 
   // ---------- tela Almoço ----------
   function renderAdmAlmoco() {
-    almSubDia(); almPreload();
+    almSubDia(); almPrefetch();
     const body = $("almBody"); body.textContent = "";
     const t = todayIso(), d = parse(alm.day);
     const nav = el("div", { class: "switch" },
@@ -4614,6 +4605,13 @@ body.totem-on{overflow:hidden}
       });
       grid.append(admCard("Por empresa", el("div", { class: "alm-emps" }, ...rows)));
     }
+    // por centro de custo
+    const ccs = almCentros();
+    if (ccs.length) grid.append(admCard("Por centro de custo", el("div", { class: "alm-emps" }, ...ccs.map(c => {
+      const pc = ativos.filter(p => p.centroCusto === c), n = regs.filter(r => almCcDe(r) === c).length;
+      return el("div", { class: "alm-emp" }, el("div", { class: "t" }, el("b", { class: "num" }, c), el("span", { class: "num" }, `${n}/${pc.length}`)),
+        el("div", { class: "track" }, el("i", { style: `width:${admPct(n, pc.length)}%;background:var(--grad)` })));
+    }))));
     // quem ainda não almoçou (só hoje)
     if (alm.day === t) {
       const falta = ativos.filter(p => !regs.some(r => r.pessoaId === p.id));
@@ -4622,7 +4620,7 @@ body.totem-on{overflow:hidden}
       emps.forEach(e => {
         const fe = falta.filter(p => p.empresa === e); if (!fe.length) return;
         det.append(el("div", { class: "label", style: "margin-top:10px" }, e), ...fe.map(p => el("div", { class: "alm-row" },
-          el("div", { class: "t" }, el("b", {}, p.nome), el("small", {}, (p.rosto || []).length ? "Rosto cadastrado" : "Sem rosto cadastrado")),
+          el("div", { class: "t" }, el("b", {}, p.nome), el("small", {}, almInfo(p, (p.rosto || []).length ? "Rosto cadastrado" : "Sem rosto cadastrado"))),
           el("button", { type: "button", class: "ghost sm", onclick: () => almManual(p) }, "Registrar manual"))));
       });
       grid.append(det);
@@ -4633,7 +4631,7 @@ body.totem-on{overflow:hidden}
     emps.forEach(e => {
       cad.append(el("div", { class: "label", style: "margin-top:8px" }, e));
       alm.pessoas.filter(p => p.empresa === e).forEach(p => cad.append(el("button", { type: "button", class: "alm-row alm-pes" + (p.ativo === false ? " off" : ""), onclick: () => almCadastro(p) },
-        el("div", { class: "t" }, el("b", {}, p.nome), el("small", {}, p.ativo === false ? "Inativo" : (p.rosto || []).length ? "Rosto cadastrado" : "Sem rosto")),
+        el("div", { class: "t" }, el("b", {}, p.nome), el("small", {}, almInfo(p, p.ativo === false ? "Inativo" : (p.rosto || []).length ? "" : "Sem rosto"))),
         el("span", { class: "pill " + ((p.rosto || []).length ? "ok" : "warn") }, (p.rosto || []).length ? "✓ Rosto" : "Ler rosto"))));
     });
     grid.append(almRelCard());
@@ -4652,8 +4650,8 @@ body.totem-on{overflow:hidden}
     const m = monthOf(adm.ref), a = opt.a || `${m}-01`, b = opt.b || `${m}-${pad(daysIn(m))}`, dia = a === b;
     const per = dia ? `${DOWL[parse(a).getDay()]}, ${fmtDate(a)}` : a.slice(0, 7) === b.slice(0, 7) && a.endsWith("-01") && b === `${a.slice(0, 7)}-${pad(daysIn(a.slice(0, 7)))}` ? monthLabel(a.slice(0, 7)) : `${fmtDate(a)} a ${fmtDate(b)}`;
     const msg = opt.msg || ((t, e) => admRepMsg(t, e));
-    const base = `refeicoes-${opt.empresa ? slugOf(opt.empresa) + "-" : ""}${dia ? a : a.slice(0, 7) === b.slice(0, 7) ? a.slice(0, 7) : a + "_" + b}`;
-    return { a, b, dia, per, msg, empresa: opt.empresa || "", base };
+    const base = `refeicoes-${opt.empresa ? slugOf(opt.empresa) + "-" : ""}${opt.cc ? opt.cc + "-" : ""}${dia ? a : a.slice(0, 7) === b.slice(0, 7) ? a.slice(0, 7) : a + "_" + b}`;
+    return { a, b, dia, per, msg, empresa: opt.empresa || "", cc: opt.cc || "", base };
   }
   function almSalvar(o, nome, data, tipo) {
     try { downloadFile(nome, data, tipo); o.msg(`Arquivo ${nome} baixado.`); } catch { o.msg("Não foi possível baixar o arquivo. Tente de novo.", true); }
@@ -4661,19 +4659,21 @@ body.totem-on{overflow:hidden}
   async function almLer(o) {
     let regs; try { regs = await almPeriodo(o.a, o.b); } catch { o.msg("Não foi possível ler o registro de refeições.", true); return null; }
     if (o.empresa) regs = regs.filter(r => (r.empresa || "") === o.empresa);
-    if (!regs.length) { o.msg(`Não há refeições registradas${o.empresa ? ` de ${o.empresa}` : ""} ${o.dia ? "neste dia" : "neste período"}.`, true); return null; }
+    if (o.cc) regs = regs.filter(r => almCcDe(r) === o.cc);
+    if (!regs.length) { o.msg(`Não há refeições registradas${o.empresa ? ` de ${o.empresa}` : ""}${o.cc ? ` no centro de custo ${o.cc}` : ""} ${o.dia ? "neste dia" : "neste período"}.`, true); return null; }
     return regs;
   }
   async function almPdf(opt) {
     const o = almOpt(opt);
     if (!window.jspdf) { o.msg("O gerador de PDF não carregou. Verifique a conexão e recarregue.", true); return; }
     const regs = await almLer(o); if (!regs) return;
-    const k = pdfKit({ kind: o.dia ? "Relatório do dia" : "Relatório mensal", title: `Registro de alimentação Restaurante${o.empresa ? " · " + o.empresa : ""} · ${o.per}`,
-      meta: [state.cfg.cliente && `Cliente: ${state.cfg.cliente}`, o.empresa ? `Empresa: ${o.empresa}` : "Todas as empresas", o.dia ? "" : `Período: ${fmtDate(o.a)} a ${fmtDate(o.b)}`] });
+    const k = pdfKit({ kind: o.dia ? "Relatório do dia" : "Relatório mensal", title: `Registro de alimentação Restaurante${o.empresa ? " · " + o.empresa : ""}${o.cc ? " · " + o.cc : ""} · ${o.per}`,
+      meta: [state.cfg.cliente && `Cliente: ${state.cfg.cliente}`, o.empresa ? `Empresa: ${o.empresa}` : "Todas as empresas", o.cc ? `Centro de custo: ${o.cc}` : "", o.dia ? "" : `Período: ${fmtDate(o.a)} a ${fmtDate(o.b)}`] });
     const C = k.C, muted = t => ({ t, color: C.mute });
     const emps = [...new Set(regs.map(r => r.empresa || "Sem empresa"))].sort((a, b) => a.localeCompare(b));
     const dias = new Set(regs.map(r => r.data)).size, fac = regs.filter(r => r.metodo === "facial").length;
-    const ativosEmp = alm.pessoas.filter(p => p.ativo !== false && (!o.empresa || p.empresa === o.empresa)).length;
+    const noFiltro = p => (!o.empresa || p.empresa === o.empresa) && (!o.cc || p.centroCusto === o.cc);
+    const ativosEmp = alm.pessoas.filter(p => p.ativo !== false && noFiltro(p)).length;
     k.cards([
       { label: "Refeições", value: String(regs.length), sub: o.dia ? (ativosEmp ? `de ${plural(ativosEmp, "pessoa ativa", "pessoas ativas")}` : "no dia") : plural(dias, "dia", "dias"), tone: "acc" },
       o.empresa ? { label: "Pessoas", value: String(new Set(regs.map(r => r.pessoaId)).size), sub: o.empresa } : { label: "Empresas", value: String(emps.length), sub: plural(new Set(regs.map(r => r.pessoaId)).size, "pessoa", "pessoas") },
@@ -4690,11 +4690,11 @@ body.totem-on{overflow:hidden}
       // dia: lista por empresa com horário
       const rows = []; emps.forEach(e => { const re = regs.filter(r => (r.empresa || "Sem empresa") === e);
         rows.push({ group: e, right: plural(re.length, "refeição", "refeições") });
-        re.forEach(r => rows.push([muted(r.hora || "–"), { t: r.nome, bold: true }, r.metodo === "facial" ? { t: "Facial", color: C.green } : { t: "Manual", color: C.red }, muted(r.motivo || "")])); });
+        re.forEach(r => rows.push([muted(r.hora || "–"), { t: r.nome, bold: true }, muted(almRegDe(r) || "–"), almCcDe(r) || muted("–"), r.metodo === "facial" ? { t: "Facial", color: C.green } : { t: "Manual", color: C.red }, muted(r.motivo || "")])); });
       k.h2("Registro de refeições", plural(regs.length, "pessoa", "pessoas"));
-      k.table({ head: ["Hora", "Nome", "Forma", "Motivo (manual)"], rows, widths: [18, 80, 26, 58], aligns: ["l", "l", "l", "l"], rowH: 6.2 });
+      k.table({ head: ["Hora", "Nome", "Registro", "Centro de custo", "Forma", "Motivo (manual)"], rows, widths: [15, 58, 22, 30, 19, 38], aligns: ["l", "l", "l", "l", "l", "l"], rowH: 6.2 });
       // quem não almoçou (ativos cadastrados)
-      const falta = alm.pessoas.filter(p => p.ativo !== false && (!o.empresa || p.empresa === o.empresa) && !regs.some(r => r.pessoaId === p.id));
+      const falta = alm.pessoas.filter(p => p.ativo !== false && noFiltro(p) && !regs.some(r => r.pessoaId === p.id));
       if (falta.length) { k.h2("Sem refeição registrada", plural(falta.length, "pessoa", "pessoas"));
         k.table({ cols: 2, head: ["Nome", "Empresa"], rows: falta.map(p => [p.nome, muted(p.empresa)]), widths: [50, 36], aligns: ["l", "l"] }); }
     } else {
@@ -4703,9 +4703,9 @@ body.totem-on{overflow:hidden}
         const re = regs.filter(r => (r.empresa || "Sem empresa") === e), ids = [...new Set(re.map(r => r.pessoaId))];
         pes.push({ group: e, right: plural(re.length, "refeição", "refeições") });
         ids.map(id => re.filter(r => r.pessoaId === id)).sort((x, y) => x[0].nome.localeCompare(y[0].nome))
-          .forEach(rs => pes.push([rs[0].nome, rs.length, rs.map(r => r.data.slice(8)).join(", ")]));
+          .forEach(rs => pes.push([rs[0].nome, muted(almRegDe(rs[0]) || "–"), almCcDe(rs[0]) || muted("–"), rs.length, rs.map(r => r.data.slice(8)).join(", ")]));
       });
-      k.table({ head: ["Nome", "Refeições", "Dias do mês"], rows: pes, widths: [62, 24, 96], aligns: ["l", "c", "l"], rowH: 6 });
+      k.table({ head: ["Nome", "Registro", "Centro de custo", "Refeições", "Dias do mês"], rows: pes, widths: [50, 20, 30, 20, 62], aligns: ["l", "l", "l", "c", "l"], rowH: 6 });
       k.h2("Registros", plural(regs.length, "registro", "registros"));
       k.table({ cols: 2, head: ["Data", "Hora", "Nome", "Forma"], rows: regs.map(r => [`${DIAS3[parse(r.data).getDay()]} ${short(r.data)}`, muted(r.hora || "–"), r.nome,
         r.metodo === "facial" ? { t: "Facial", color: C.green } : { t: "Manual", color: C.red }]), widths: [22, 12, 36, 16], aligns: ["l", "l", "l", "r"] });
@@ -4719,9 +4719,9 @@ body.totem-on{overflow:hidden}
     const o = almOpt(opt);
     const regs = await almLer(o); if (!regs) return;
     const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const rows = [["Data", "Hora", "Nome", "Empresa", "Forma", "Motivo", "Registrado por"]];
+    const rows = [["Data", "Hora", "Nome", "Nº de registro", "Centro de custo", "Empresa", "Forma", "Motivo", "Registrado por"]];
     [...regs].sort((x, y) => x.data.localeCompare(y.data) || (x.empresa || "").localeCompare(y.empresa || "") || (x.hora || "").localeCompare(y.hora || ""))
-      .forEach(r => rows.push([fmtDate(r.data), r.hora || "", r.nome, r.empresa, r.metodo === "facial" ? "Facial" : "Manual", r.motivo || "", r.por || ""]));
+      .forEach(r => rows.push([fmtDate(r.data), r.hora || "", r.nome, almRegDe(r), almCcDe(r), r.empresa, r.metodo === "facial" ? "Facial" : "Manual", r.motivo || "", r.por || ""]));
     almSalvar(o, `${o.base}.csv`, "﻿" + rows.map(r => r.map(q).join(";")).join("\r\n"), "text/csv;charset=utf-8");
   }
 
