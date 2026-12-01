@@ -413,6 +413,12 @@ body.ck-dragging{user-select:none;-webkit-user-select:none}
 .ckgsum{grid-column:2 / -1;display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;font-size:12.5px;color:var(--muted)}
 .ckgsum .ok{color:var(--ok);font-weight:600}
 .ckgmvs{display:inline-flex;gap:4px}
+.ocr-body{display:flex;flex-direction:column;gap:10px}
+.ocr-row{display:grid;grid-template-columns:26px minmax(0,1fr) 74px;gap:10px;align-items:center;padding:8px 0;border-top:.5px solid var(--sep)}
+.ocr-row input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
+.ocr-mid{display:flex;flex-direction:column;gap:6px;min-width:0}
+.ocr-mid input,.ocr-mid select{min-height:40px;font-size:15px}
+.ocr-row input[type=number]{min-height:44px;font-size:18px;font-weight:700;text-align:center}
 .ckgmv{border:none;background:color-mix(in srgb,var(--g) 16%,var(--fill));color:var(--g);font-size:12px;width:30px;height:26px;min-height:0;border-radius:8px;padding:0;line-height:1;cursor:pointer}
 .ckgmv:disabled{opacity:.3;cursor:default}
 .ckgcor{width:16px;height:16px;border-radius:50%;border:2px solid var(--surface);background:var(--g);padding:0;box-shadow:0 0 0 1px color-mix(in srgb,var(--g) 50%,transparent);flex:none}
@@ -1158,7 +1164,7 @@ body.totem-on{overflow:hidden}
       <div class="panel-head"><h2 id="ckTitle">Pajé</h2><button class="ghost" type="button" id="ckCopy">Copiar do dia anterior</button></div>
       <div class="ckhead" aria-hidden="true"><span></span><span>Conf.</span><span>Entr.</span><span>Entrega</span><span>Marmitas</span><span></span></div>
       <div id="ckRows"></div>
-      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="ghost" type="button" id="ckAdd">+ Adicionar entrega</button><button class="ghost" type="button" id="ckAddGrp">+ Novo grupo</button></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="ghost" type="button" id="ckAdd">+ Adicionar entrega</button><button class="ghost" type="button" id="ckAddGrp">+ Novo grupo</button><button class="ghost" type="button" id="ckLer">📷 Ler tabela</button><input type="file" id="ckLerFile" accept="image/*" hidden></div>
       <div class="trip" id="ckTrip">
         <div class="trip-times" id="ckTripTimes"></div>
         <div class="row">
@@ -1177,7 +1183,7 @@ body.totem-on{overflow:hidden}
       </div>
       <div class="status" id="ckStatus" role="status"></div>
     </section>
-    <small class="muted" style="text-align:center">Arraste pela alça <b>⋮⋮</b> para mudar a ordem. Marque <b>Conf.</b> quando conferir e <b>Entr.</b> quando entregar: depois de marcadas, as caixas não desmarcam. Nas entregas com <b>✍ canhoto</b> (como a Habix), depois de iniciar a entrega toque em <b>Colher canhoto</b> (ou em <b>Entr.</b>) para pegar a assinatura de quem recebeu. Com <b>+ Novo grupo</b> você junta entregas com uma cor: a bolinha troca a cor, <b>▲ ▼</b> mudam a ordem dos grupos, a seta minimiza e, no cabeçalho do grupo, <b>Conf.</b> e <b>Entr.</b> marcam todas de uma vez (toque duas vezes para confirmar).</small>
+    <small class="muted" style="text-align:center">Arraste pela alça <b>⋮⋮</b> para mudar a ordem. Com <b>📷 Ler tabela</b> você tira foto da tabela do dia e as quantidades são preenchidas sozinhas (confira antes de aplicar). Marque <b>Conf.</b> quando conferir e <b>Entr.</b> quando entregar: depois de marcadas, as caixas não desmarcam. Nas entregas com <b>✍ canhoto</b> (como a Habix), depois de iniciar a entrega toque em <b>Colher canhoto</b> (ou em <b>Entr.</b>) para pegar a assinatura de quem recebeu. Com <b>+ Novo grupo</b> você junta entregas com uma cor: a bolinha troca a cor, <b>▲ ▼</b> mudam a ordem dos grupos, a seta minimiza e, no cabeçalho do grupo, <b>Conf.</b> e <b>Entr.</b> marcam todas de uma vez (toque duas vezes para confirmar).</small>
   </section>
 
   <!-- ===================== CUSTOS ===================== -->
@@ -3087,7 +3093,7 @@ body.totem-on{overflow:hidden}
 
   // ================= CHECKLIST DE ENTREGAS PERSONALIZADAS =================
   const CK_DEFAULT = [{ id: "paje", nome: "Pajé" }, { id: "outros", nome: "Outros" }];
-  Object.assign(state, { ck: { day: todayIso(), perfil: "paje", perfis: CK_DEFAULT, docs: {}, grupos: {}, lastGrupos: {}, dirty: {}, timer: null, unsub: null, unsub2: null, srv: {}, meta: {}, confirm: null, gArm: null, loaded: false } });
+  Object.assign(state, { ck: { day: todayIso(), perfil: "paje", perfis: CK_DEFAULT, docs: {}, grupos: {}, lastGrupos: {}, soltos: {}, lastSoltos: {}, dirty: {}, timer: null, unsub: null, unsub2: null, srv: {}, meta: {}, confirm: null, gArm: null, loaded: false } });
   const ckId = (day, perfil) => `${day}__${perfil}`;
   const rid = () => Math.random().toString(36).slice(2, 9);
   const slugOf = s => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "perfil";
@@ -3096,11 +3102,15 @@ body.totem-on{overflow:hidden}
   const CK_CORES = ["#7c3aed", "#2563eb", "#0d9488", "#16a34a", "#d97706", "#db2777"];
   const ckGrupos = () => state.ck.grupos[state.ck.perfil] || [];
   const ckFold = id => lsGet("ck.fold." + id, false);
-  // entregas sem grupo primeiro; depois cada grupo, na ordem dos grupos
-  function ckNorm(arr, grupos = ckGrupos()) {
+  // posição do bloco de entregas sem grupo entre os grupos (0 = no topo)
+  const CK_SOLTO = "__solto";
+  const ckSoltos = (perfil = state.ck.perfil) => state.ck.soltos[perfil] || 0;
+  const ckOrdem = (grupos = ckGrupos(), pos = ckSoltos()) => { const o = grupos.map(g => g.id); o.splice(Math.min(Math.max(0, pos), o.length), 0, CK_SOLTO); return o; };
+  // as entregas seguem a ordem dos blocos: grupos e o bloco sem grupo, onde ele estiver
+  function ckNorm(arr, grupos = ckGrupos(), pos = ckSoltos()) {
     const ids = new Set(grupos.map(g => g.id));
     arr.forEach(x => { if (x.grupo && !ids.has(x.grupo)) delete x.grupo; });
-    return [...arr.filter(x => !x.grupo), ...grupos.flatMap(g => arr.filter(x => x.grupo === g.id))];
+    return ckOrdem(grupos, pos).flatMap(id => id === CK_SOLTO ? arr.filter(x => !x.grupo) : arr.filter(x => x.grupo === id));
   }
   const ckNome = id => (state.ck.perfis.find(p => p.id === id) || {}).nome || "Perfil";
   const ckClean = it => {
@@ -3122,7 +3132,7 @@ body.totem-on{overflow:hidden}
   async function ckSave() {
     const ck = state.ck, day = ck.day, pend = Object.keys(ck.dirty).filter(p => ck.dirty[p]);
     if (!pend.length || !state.db) return;
-    const writes = pend.map(p => [ckId(day, p), { data: day, perfil: p, itens: (ck.docs[p] || []).map(ckClean), grupos: (ck.grupos[p] || []).map(g => ({ id: g.id, nome: String(g.nome || ""), cor: g.cor })), atualizadoEm: new Date().toISOString() }]);
+    const writes = pend.map(p => [ckId(day, p), { data: day, perfil: p, itens: (ck.docs[p] || []).map(ckClean), grupos: (ck.grupos[p] || []).map(g => ({ id: g.id, nome: String(g.nome || ""), cor: g.cor })), soltos: ck.soltos[p] || 0, atualizadoEm: new Date().toISOString() }]);
     pend.forEach(p => ck.dirty[p] = false);
     try {
       for (const [id, body] of writes) await state.db.collection("checklist").doc(id).set(body, { merge: true });
@@ -3136,7 +3146,7 @@ body.totem-on{overflow:hidden}
     if (d === state.ck.day) return;
     ckSave();                       // grava o que estava pendente no dia que está saindo
     state.ck.unsub?.(); state.ck.unsub2?.();
-    Object.assign(state.ck, { day: d, docs: {}, grupos: {}, lastGrupos: {}, gArm: null, dirty: {}, loaded: false, lastIncoming: null, srv: {}, meta: {}, confirm: null });
+    Object.assign(state.ck, { day: d, docs: {}, grupos: {}, lastGrupos: {}, soltos: {}, lastSoltos: {}, gArm: null, dirty: {}, loaded: false, lastIncoming: null, srv: {}, meta: {}, confirm: null });
     clearTimeout(state.ck.timer);
     subCk(); renderAll();
   }
@@ -3148,7 +3158,8 @@ body.totem-on{overflow:hidden}
     if ($("ckRows").contains(document.activeElement)) return;
     state.ck.perfis.forEach(pf => { if (!ck.dirty[pf.id]) {
       ck.grupos[pf.id] = (ck.lastGrupos[pf.id] || []).map(g => ({ ...g }));
-      ck.docs[pf.id] = ckNorm((ck.lastIncoming[pf.id] || []).map(it => ({ ...it })), ck.grupos[pf.id]);
+      ck.soltos[pf.id] = ck.lastSoltos?.[pf.id] || 0;
+      ck.docs[pf.id] = ckNorm((ck.lastIncoming[pf.id] || []).map(it => ({ ...it })), ck.grupos[pf.id], ck.soltos[pf.id]);
     } });
     renderAll();
   }
@@ -3157,13 +3168,13 @@ body.totem-on{overflow:hidden}
     const day = state.ck.day;
     state.ck.unsub = state.db.collection("checklist").where("data", "==", day).onSnapshot(s => {
       if (day !== state.ck.day) return;
-      const incoming = {}, meta = {}, grupos = {};
+      const incoming = {}, meta = {}, grupos = {}, soltos = {};
       s.docs.forEach(d => { const x = d.data(); if (x.perfil) {
-        incoming[x.perfil] = x.itens || []; grupos[x.perfil] = x.grupos || [];
+        incoming[x.perfil] = x.itens || []; grupos[x.perfil] = x.grupos || []; soltos[x.perfil] = Number(x.soltos) || 0;
         meta[x.perfil] = { inicio: x.inicio || "", fim: x.fim || "", inicioSrv: toIso(x.inicioSrv), fimSrv: toIso(x.fimSrv) };
       } });
       state.ck.meta = meta;
-      state.ck.lastIncoming = incoming; state.ck.lastGrupos = grupos; state.ck.loaded = true;
+      state.ck.lastIncoming = incoming; state.ck.lastGrupos = grupos; state.ck.lastSoltos = soltos; state.ck.loaded = true;
       ckApply();
     }, () => { state.ck.loaded = true; setStatus("ckStatus", "Não foi possível carregar a lista.", true); });
     // horário que o servidor registrou em cada canhoto do dia (vale mais do que o relógio do celular)
@@ -3396,8 +3407,11 @@ body.totem-on{overflow:hidden}
     else if (!itens.length) box.append(el("div", { class: "empty" }, "Nenhuma entrega nesta lista. Toque em + Adicionar entrega."));
     const idx = new Map(itens.map((x, i) => [x, i]));
     const linha = it => { const r = ckRow(it); r.dataset.i = idx.get(it); return r; };
-    itens.filter(x => !x.grupo).forEach(it => box.append(linha(it)));
-    ckGrupos().forEach(g => box.append(ckGroupBox(g, itens.filter(x => x.grupo === g.id), linha)));
+    const gmap = new Map(ckGrupos().map(g => [g.id, g]));
+    ckOrdem().forEach(id => {
+      if (id === CK_SOLTO) itens.filter(x => !x.grupo).forEach(it => box.append(linha(it)));
+      else box.append(ckGroupBox(gmap.get(id), itens.filter(x => x.grupo === id), linha));
+    });
     ckTotals();
   }
   // Marca todas as entregas do grupo (1º toque arma, 2º confirma: as caixas não desmarcam)
@@ -3448,15 +3462,17 @@ body.totem-on{overflow:hidden}
       ck.docs[ck.perfil] = ckNorm([...ckItens()]); ckChange(true); renderCk();
     } }, "×");
     del.disabled = trav;
-    const gs = ckGrupos(), gi = gs.indexOf(g);
+    const ordem = ckOrdem(), gi = ordem.indexOf(g.id);
     const mover = d => {
-      const arr = [...ckGrupos()], i = arr.indexOf(g), j = i + d;
-      if (i < 0 || j < 0 || j >= arr.length) return;
-      [arr[i], arr[j]] = [arr[j], arr[i]];
-      ck.grupos[ck.perfil] = arr; ck.docs[ck.perfil] = ckNorm([...ckItens()], arr); ckChange(true); renderCk();
+      const o = ckOrdem(), i = o.indexOf(g.id), j = i + d;
+      if (i < 0 || j < 0 || j >= o.length) return;
+      [o[i], o[j]] = [o[j], o[i]];
+      const gmap = new Map(ckGrupos().map(x => [x.id, x])), arr = o.filter(id => id !== CK_SOLTO).map(id => gmap.get(id));
+      ck.grupos[ck.perfil] = arr; ck.soltos[ck.perfil] = o.indexOf(CK_SOLTO);
+      ck.docs[ck.perfil] = ckNorm([...ckItens()], arr, ck.soltos[ck.perfil]); ckChange(true); renderCk();
       $("ckRows").querySelector(`.ckgroup[data-g="${g.id}"] .ckgmv[data-d="${d}"]`)?.focus();
     };
-    const mv = (d, txt, lbl) => { const b = el("button", { type: "button", class: "ckgmv", "data-d": String(d), "aria-label": lbl, title: lbl, onclick: () => mover(d) }, txt); b.disabled = trav || (d < 0 ? gi <= 0 : gi >= gs.length - 1); return b; };
+    const mv = (d, txt, lbl) => { const b = el("button", { type: "button", class: "ckgmv", "data-d": String(d), "aria-label": lbl, title: lbl, onclick: () => mover(d) }, txt); b.disabled = trav || (d < 0 ? gi <= 0 : gi >= ordem.length - 1); return b; };
     box.dataset.g = g.id;
     const resumo = el("div", { class: "ckgsum" }, cor, el("span", { class: "ckgmvs" }, mv(-1, "▲", `Subir o grupo ${g.nome || ""}`), mv(1, "▼", `Descer o grupo ${g.nome || ""}`)),
       el("span", {}, `${plural(n, "entrega", "entregas")} · ${plural(marm, "marmita", "marmitas")}`),
@@ -3505,12 +3521,299 @@ body.totem-on{overflow:hidden}
       const s = await state.db.collection("checklist").doc(ckId(prev, p)).get();
       if (!s.exists) { setStatus("ckStatus", `Não há lista de ${fmtDate(prev)} para copiar.`, true); return; }
       state.ck.grupos[p] = (s.data().grupos || []).map(g => ({ id: g.id, nome: g.nome || "", cor: g.cor || CK_CORES[0] }));
+      state.ck.soltos[p] = Number(s.data().soltos) || 0;
       state.ck.docs[p] = ckNorm((s.data().itens || []).map(it => ({ id: rid(), nome: it.nome, marmitas: it.marmitas || 0, conferida: false, entregue: false,
-        canhoto: it.canhoto !== undefined ? it.canhoto : (CN_RE.test(it.nome) ? true : undefined), ...(it.grupo ? { grupo: it.grupo } : {}) })), state.ck.grupos[p]);
+        canhoto: it.canhoto !== undefined ? it.canhoto : (CN_RE.test(it.nome) ? true : undefined), ...(it.grupo ? { grupo: it.grupo } : {}) })), state.ck.grupos[p], state.ck.soltos[p]);
       ckChange(true); renderCk();
       setStatus("ckStatus", `Entregas copiadas de ${fmtDate(prev)}. Confira e marque o que foi feito.`);
     } catch { setStatus("ckStatus", "Não foi possível copiar. Tente de novo.", true); }
   };
+  // ================= LER TABELA (foto ou print) E PREENCHER AS QUANTIDADES =================
+  // Tudo é lido no próprio aparelho: a foto não sai do celular. O leitor (~4 MB) é baixado na primeira vez e fica guardado.
+  const OCR_URL = "https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js";
+  let ocrW = null;
+  function ocrLib() {
+    if (ocrW) return ocrW;
+    ocrW = new Promise((ok, fail) => {
+      if (window.Tesseract) return ok(window.Tesseract);
+      const s = document.createElement("script"); s.src = OCR_URL; s.async = true;
+      s.onload = () => ok(window.Tesseract); s.onerror = () => fail(new Error("lib"));
+      document.head.append(s);
+    }).then(T => T.createWorker("por", 1)).catch(e => { ocrW = null; throw e; });
+    return ocrW;
+  }
+  async function ocrImg(file) {
+    try { return await createImageBitmap(file, { imageOrientation: "from-image" }); }
+    catch {
+      const u = URL.createObjectURL(file), i = new Image(); i.src = u;
+      try { await i.decode(); return i; } finally { setTimeout(() => URL.revokeObjectURL(u), 1000); }
+    }
+  }
+  function ocrCinza(img, alvo) {
+    const k = Math.min(2.5, alvo / Math.max(img.width, img.height));
+    const w = Math.round(img.width * k), h = Math.round(img.height * k);
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    c.getContext("2d", { willReadFrequently: true }).drawImage(img, 0, 0, w, h);
+    return c;
+  }
+  // preto e branco com limiar adaptativo (tira o cinza das células e a sombra da foto)
+  function ocrBin(c) {
+    const w = c.width, h = c.height, p = c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+    const g = new Float64Array(w * h);
+    for (let i = 0, j = 0; i < p.length; i += 4, j++) g[j] = (p[i] * 299 + p[i + 1] * 587 + p[i + 2] * 114) / 1000;
+    const W1 = w + 1, S = new Float64Array(W1 * (h + 1));
+    for (let y = 1; y <= h; y++) { let row = 0; for (let x = 1; x <= w; x++) { row += g[(y - 1) * w + x - 1]; S[y * W1 + x] = S[(y - 1) * W1 + x] + row; } }
+    const r = Math.max(8, Math.round(Math.min(w, h) / 40)), b = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const x1 = Math.max(0, x - r), x2 = Math.min(w - 1, x + r), y1 = Math.max(0, y - r), y2 = Math.min(h - 1, y + r);
+      const n = (x2 - x1 + 1) * (y2 - y1 + 1), sum = S[(y2 + 1) * W1 + x2 + 1] - S[y1 * W1 + x2 + 1] - S[(y2 + 1) * W1 + x1] + S[y1 * W1 + x1];
+      b[y * w + x] = g[y * w + x] * n < sum * 0.85 ? 1 : 0;
+    }
+    return { w, h, b };
+  }
+  // pixels que fazem parte de traços longos (as linhas da tabela)
+  function ocrTracos(B, horiz, min) {
+    const { w, h, b } = B, m = new Uint8Array(w * h);
+    if (horiz) for (let y = 0; y < h; y++) { let i0 = -1; for (let x = 0; x <= w; x++) { const on = x < w && b[y * w + x]; if (on && i0 < 0) i0 = x; if (!on && i0 >= 0) { if (x - i0 >= min) for (let k = i0; k < x; k++) m[y * w + k] = 1; i0 = -1; } } }
+    else for (let x = 0; x < w; x++) { let i0 = -1; for (let y = 0; y <= h; y++) { const on = y < h && b[y * w + x]; if (on && i0 < 0) i0 = y; if (!on && i0 >= 0) { if (y - i0 >= min) for (let k = i0; k < y; k++) m[k * w + x] = 1; i0 = -1; } } }
+    return m;
+  }
+  // inclinação da foto (graus), medida pelas linhas horizontais
+  function ocrAngulo(B) {
+    const { w, h } = B, m = ocrTracos(B, true, Math.round(w * 0.04)), pts = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x += 3) if (m[y * w + x]) pts.push(x, y);
+    let best = 0, bs = -1;
+    for (let a = -5; a <= 5.001; a += 0.25) {
+      const t = Math.tan(a * Math.PI / 180), hist = new Float64Array(h + w);
+      for (let i = 0; i < pts.length; i += 2) { const yy = Math.round(pts[i + 1] - pts[i] * t) + w; if (yy >= 0 && yy < hist.length) hist[yy]++; }
+      let sc = 0; for (const v of hist) sc += v * v;
+      if (sc > bs) { bs = sc; best = a; }
+    }
+    return best;
+  }
+  function ocrGira(c, graus) {
+    const o = document.createElement("canvas"); o.width = c.width; o.height = c.height;
+    const x = o.getContext("2d", { willReadFrequently: true }); x.fillStyle = "#fff"; x.fillRect(0, 0, o.width, o.height);
+    x.translate(o.width / 2, o.height / 2); x.rotate(-graus * Math.PI / 180); x.drawImage(c, -c.width / 2, -c.height / 2);
+    return o;
+  }
+  function ocrPosLinhas(m, w, h, horiz) {
+    const cov = new Float64Array(horiz ? h : w);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (m[y * w + x]) cov[horiz ? y : x]++;
+    let mx = 0; for (const v of cov) if (v > mx) mx = v;
+    const out = [];
+    for (let i = 0; i < cov.length; i++) if (cov[i] > mx * 0.3) { if (out.length && i - out[out.length - 1].b <= 3) out[out.length - 1].b = i; else out.push({ a: i, b: i }); }
+    return out.map(l => Math.round((l.a + l.b) / 2));
+  }
+  // endireita a foto, acha as linhas e colunas da tabela e prepara a imagem para ler
+  function ocrGrade(img) {
+    let c = ocrCinza(img, 1600), B = ocrBin(c);
+    const ang = ocrAngulo(B);
+    if (Math.abs(ang) >= 0.25) { c = ocrGira(c, ang); B = ocrBin(c); }
+    const { w, h, b } = B, mh = ocrTracos(B, true, Math.round(w * 0.05)), mv = ocrTracos(B, false, Math.round(h * 0.025));
+    const o = document.createElement("canvas"); o.width = w; o.height = h;
+    const x = o.getContext("2d", { willReadFrequently: true }), d = x.createImageData(w, h);
+    for (let i = 0; i < w * h; i++) { const v = b[i] && !mh[i] && !mv[i] ? 0 : 255; d.data[i * 4] = d.data[i * 4 + 1] = d.data[i * 4 + 2] = v; d.data[i * 4 + 3] = 255; }
+    x.putImageData(d, 0, 0);
+    return { canvas: o, cinza: c, B, mh, mv, ys: ocrPosLinhas(mh, w, h, true), xs: ocrPosLinhas(mv, w, h, false) };
+  }
+  function ocrTinta(cv, r) {
+    const d = cv.getContext("2d", { willReadFrequently: true }).getImageData(r.left, r.top, r.width, r.height).data;
+    let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 128) n++;
+    return n / (r.width * r.height);
+  }
+  // tira pontinhos (sujeira, pontilhado do fundo): fica só o que tem tamanho de letra
+  function ocrLimpa(G, r, min = 25) {
+    const { w, b } = G.B, { mh, mv } = G, n = r.width * r.height, lab = new Uint8Array(n), keep = new Uint8Array(n), st = [];
+    const on = (x, y) => { const i = (r.top + y) * w + r.left + x; return b[i] && !mh[i] && !mv[i]; };
+    for (let y = 0; y < r.height; y++) for (let x = 0; x < r.width; x++) {
+      const k0 = y * r.width + x; if (lab[k0] || !on(x, y)) continue;
+      const comp = []; st.push(k0); lab[k0] = 1;
+      while (st.length) {
+        const k = st.pop(), cx = k % r.width, cy = (k - cx) / r.width; comp.push(k);
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= r.width || ny >= r.height) continue;
+          const q = ny * r.width + nx; if (!lab[q] && on(nx, ny)) { lab[q] = 1; st.push(q); }
+        }
+      }
+      if (comp.length >= min) comp.forEach(k => { keep[k] = 1; });
+    }
+    const c = document.createElement("canvas"); c.width = r.width + 20; c.height = r.height + 20;
+    const x = c.getContext("2d"), d = x.createImageData(c.width, c.height); d.data.fill(255);
+    for (let y = 0; y < r.height; y++) for (let xx = 0; xx < r.width; xx++) if (keep[y * r.width + xx]) { const o = ((y + 10) * c.width + xx + 10) * 4; d.data[o] = d.data[o + 1] = d.data[o + 2] = 0; }
+    x.putImageData(d, 0, 0);
+    return c;
+  }
+  // trechos com texto numa coluna (de cima para baixo): cada um é o conteúdo de uma célula
+  function ocrFaixas(G, c) {
+    const { w, h, b } = G.B, { mh, mv } = G, x0 = c[0] + 4, x1 = c[1] - 4, prof = new Float64Array(h);
+    for (let y = 0; y < h; y++) { let n = 0; for (let x = x0; x < x1; x++) { const i = y * w + x; if (b[i] && !mh[i] && !mv[i]) n++; } prof[y] = n; }
+    const lim = Math.max(2, (x1 - x0) * 0.012), segs = [];
+    let ini = -1;
+    for (let y = 0; y <= h; y++) { const on = y < h && prof[y] >= lim; if (on && ini < 0) ini = y; if (!on && ini >= 0) { segs.push([ini, y]); ini = -1; } }
+    const junta = [];
+    segs.forEach(s => { const u = junta[junta.length - 1]; if (u && s[0] - u[1] <= 4) u[1] = s[1]; else junta.push([...s]); });
+    return junta.filter(s => s[1] - s[0] >= 9 && s[1] - s[0] <= 90).map(s => ({ a: s[0], b: s[1], cy: (s[0] + s[1]) / 2 }));
+  }
+  const OCR_MAIUSC = "ABCDEFGHIJKLMNOPQRSTUVWXYZÁÉÍÓÚÂÊÔÃÕÇÀ. ";
+  // lê a tabela coluna por coluna. Devolve { cab: [nome de cada coluna], linhas: [{ nomes: [leituras], cels: [número|null] }] }
+  async function ocrLerGrade(W, G, prog) {
+    const { canvas: cv, ys, xs } = G, cols = [];
+    for (let i = 0; i + 1 < xs.length; i++) if (xs[i + 1] - xs[i] >= 30) cols.push([xs[i], xs[i + 1]]);
+    if (cols.length < 2) return null;
+    const gaps = []; for (let i = 0; i + 1 < ys.length; i++) { const g = ys[i + 1] - ys[i]; if (g >= 24 && g <= 160) gaps.push(g); }
+    gaps.sort((a, b) => a - b);
+    const alt = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 56;
+    const faixas = cols.map(c => ocrFaixas(G, c));
+    const rect = (c, f, m = 3) => ({ left: c[0] + 4, top: Math.max(0, f.a - m), width: c[1] - c[0] - 8, height: Math.min(cv.height, f.b + m) - Math.max(0, f.a - m) });
+    const ler = async (src, r) => (await W.recognize(src, r ? { rectangle: r } : {})).data.text.replace(/\s+/g, " ").trim();
+    const total = faixas.reduce((n, f) => n + f.length, 0) || 1;
+    let feito = 0;
+    // números (colunas 2 em diante)
+    await W.setParameters({ tessedit_pageseg_mode: "7", tessedit_char_whitelist: "0123456789" });
+    const nums = [];
+    for (let j = 1; j < cols.length; j++) {
+      const lst = [];
+      for (const f of faixas[j]) {
+        // número: célula limpa (sem pontinhos) e ampliada 2x, que o leitor acerta bem melhor
+        const r = rect(cols[j], f), lim = ocrLimpa(G, r, 12), z = document.createElement("canvas");
+        z.width = lim.width * 2; z.height = lim.height * 2; z.getContext("2d").drawImage(lim, 0, 0, z.width, z.height);
+        let t = (await ler(z)).replace(/\D/g, "");
+        // um dígito sozinho às vezes não sai no modo "linha": tenta como "um caractere" e na imagem original
+        if (!t) { await W.setParameters({ tessedit_pageseg_mode: "10" }); t = (await ler(z)).replace(/\D/g, ""); await W.setParameters({ tessedit_pageseg_mode: "7" }); }
+        if (!t) t = (await ler(cv, r)).replace(/\D/g, "");
+        if (t && t.length <= 4) lst.push({ cy: f.cy, v: parseInt(t, 10) });
+        prog(++feito / total);
+      }
+      nums.push(lst);
+    }
+    // nomes (1ª coluna): duas leituras (tons de cinza e imagem limpa só com maiúsculas)
+    const linhas = [];
+    let cabY = null;
+    for (const f of faixas[0]) {
+      const cels = nums.map(lst => { const m = lst.filter(n => Math.abs(n.cy - f.cy) < alt * 0.55).sort((a, b) => Math.abs(a.cy - f.cy) - Math.abs(b.cy - f.cy))[0]; return m ? m.v : null; });
+      const q = rect(cols[0], f), nomes = [];
+      await W.setParameters({ tessedit_pageseg_mode: "7", tessedit_char_whitelist: "" });
+      nomes.push(await ler(G.cinza, q));
+      if (cabY === null && nomes.some(n => /client|nome|entrega|local|obra|destino/i.test(n))) cabY = f;
+      if (cels.some(v => v !== null)) {
+        await W.setParameters({ tessedit_pageseg_mode: "7", tessedit_char_whitelist: OCR_MAIUSC });
+        nomes.push(await ler(ocrLimpa(G, q)));
+        if (nomes.some(n => /[A-Za-zÀ-ÿ]{2,}/.test(n)) && !nomes.some(n => /^\W*(total|data|cliente|subtotal)/i.test(n))) linhas.push({ nomes, cels });
+      }
+      prog(++feito / total);
+    }
+    // nomes das colunas: o texto do cabeçalho, na altura de "CLIENTE"
+    const cab = [];
+    await W.setParameters({ tessedit_pageseg_mode: "6", tessedit_char_whitelist: "" });
+    for (let j = 1; j < cols.length; j++) {
+      let t = "";
+      if (cabY) { const top = Math.max(0, Math.round(cabY.b - alt * 2.2)); t = await ler(G.cinza, { left: cols[j][0] + 4, top, width: cols[j][1] - cols[j][0] - 8, height: Math.round(cabY.b + 4 - top) }); }
+      cab.push(t || `Coluna ${j + 1}`);
+    }
+    return { cab, linhas };
+  }
+  // sem grade (print de lista, mensagem): lê linha por linha; quantidade = último número da linha
+  async function ocrLerTexto(W, img) {
+    await W.setParameters({ tessedit_pageseg_mode: "4", tessedit_char_whitelist: "", preserve_interword_spaces: "1" });
+    const txt = (await W.recognize(ocrCinza(img, 1800))).data.text;
+    const linhas = [];
+    txt.split("\n").forEach(l => {
+      const s = l.replace(/R\$\s*[\d.,]+/g, " ").replace(/\b\d{1,2}\/\d{1,2}(\/\d{2,4})?\b/g, " ").replace(/\b\d+[.,]\d{2}\b/g, " ").replace(/[|]/g, " ");
+      const m = s.match(/^\W*([A-Za-zÀ-ÿ][^\d]*?)[\s:;.\-–—]*(\d{1,4})\b(?:.*\b(\d{1,4})\b)?/);
+      if (!m || /^(total|data|cliente|subtotal)/i.test(m[1].trim())) return;
+      const nums = [...s.matchAll(/\b\d{1,4}\b/g)].map(x => +x[0]);
+      linhas.push({ nomes: [m[1].trim()], cels: [nums[nums.length - 1]] });
+    });
+    return { cab: ["Quantidade"], linhas };
+  }
+  const ocrNorm = t => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  function ocrLev(a, b) {
+    const d = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) { let prev = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; } }
+    return d[b.length];
+  }
+  const ocrSim = (a, b) => {
+    a = ocrNorm(a); b = ocrNorm(b); if (!a || !b) return 0; if (a === b) return 1;
+    if ((a.length >= 4 && b.includes(a)) || (b.length >= 4 && a.includes(b))) return 0.85;
+    return 1 - ocrLev(a, b) / Math.max(a.length, b.length);
+  };
+  // coluna padrão: a última com "total" no nome (ex.: Total que vai ao campo); vazia, usa as outras colunas de total
+  function ocrColunas(cab, linhas) {
+    const tot = cab.map((c, i) => /total/i.test(c) ? i : -1).filter(i => i >= 0).reverse();
+    if (tot.length) return tot;
+    const comNum = cab.map((_, i) => [i, linhas.filter(l => l.cels[i] != null).length]).filter(x => x[1]).sort((a, b) => b[0] - a[0]);
+    return comNum.length ? [comNum[0][0]] : [cab.length - 1];
+  }
+
+  function ckLerTabela(file) {
+    if (ckTravada()) { setStatus("ckStatus", "A lista está finalizada: não dá para mudar as quantidades.", true); return; }
+    almSheet("Ler tabela", (sheet, close) => {
+      const st = el("div", { class: "status", role: "status" }, "Preparando a foto…");
+      const corpo = el("div", { class: "ocr-body" });
+      sheet.append(el("p", { class: "muted", style: "margin:0" }, "Confira as quantidades antes de aplicar. Nada muda no checklist até você tocar em Aplicar."), st, corpo);
+      const montar = R => {
+        corpo.textContent = "";
+        const itens = ckItens(), ordem = ocrColunas(R.cab, R.linhas);
+        // liga cada linha lida a uma entrega do checklist (a mais parecida, sem repetir)
+        const pares = [];
+        R.linhas.forEach((l, i) => itens.forEach(it => { const s = Math.max(...l.nomes.map(n => ocrSim(n, it.nome))); if (s >= 0.6) pares.push([s, i, it.id]); }));
+        pares.sort((a, b) => b[0] - a[0]);
+        const liga = {}, usada = new Set();
+        pares.forEach(([s, i, id]) => { if (liga[i] === undefined && !usada.has(id)) { liga[i] = id; usada.add(id); } });
+        const nomeDe = (l, i) => liga[i] ? itens.find(x => x.id === liga[i]).nome : (l.nomes.slice().sort((a, b) => (b.match(/[A-Za-zÀ-ÿ]/g) || []).length - (a.match(/[A-Za-zÀ-ÿ]/g) || []).length)[0] || "").replace(/^[^A-Za-zÀ-ÿ]+|[^A-Za-zÀ-ÿ.]+$/g, "");
+        const selCol = el("select", { "aria-label": "Coluna da quantidade" }, ...R.cab.map((c, i) => el("option", { value: String(i) }, c)));
+        selCol.value = String(ordem[0]);
+        const valor = (l, k) => { if (l.cels[k] != null) return [l.cels[k], ""]; if (k === ordem[0]) for (const o of ordem.slice(1)) if (l.cels[o] != null) return [l.cels[o], R.cab[o]]; return [null, ""]; };
+        const ui = R.linhas.map((l, i) => {
+          const chk = el("input", { type: "checkbox", "aria-label": "Aplicar esta linha" });
+          const nome = el("input", { type: "text", value: nomeDe(l, i), "aria-label": "Nome lido", autocomplete: "off" });
+          const sel = el("select", { "aria-label": "Entrega do checklist" }, el("option", { value: "" }, "— ignorar —"), el("option", { value: "__novo" }, "➕ Nova entrega"),
+            ...itens.filter(x => x.nome.trim()).map(x => el("option", { value: x.id }, x.nome + (x.grupo ? ` · ${(ckGrupos().find(g => g.id === x.grupo) || {}).nome || ""}` : ""))));
+          sel.value = liga[i] || "__novo";
+          const qtd = el("input", { type: "number", min: "0", inputmode: "numeric", "aria-label": "Quantidade" });
+          const obs = el("small", { class: "muted" });
+          const pinta = () => { const [v, de] = valor(l, +selCol.value); qtd.value = v == null ? "" : String(v); obs.textContent = de ? `veio de “${de}”` : ""; chk.checked = v != null && sel.value !== ""; };
+          sel.onchange = () => { chk.checked = sel.value !== "" && qtd.value !== ""; };
+          pinta();
+          return { l, chk, nome, sel, qtd, pinta, row: el("div", { class: "ocr-row" }, chk, el("div", { class: "ocr-mid" }, nome, sel, obs), qtd) };
+        });
+        selCol.onchange = () => ui.forEach(u => u.pinta());
+        const aplicar = el("button", { type: "button", class: "primary" }, "Aplicar quantidades");
+        aplicar.onclick = () => {
+          if (ckTravada()) { stx(st, "A lista foi finalizada: não dá para mudar as quantidades.", true); return; }
+          const arr = [...ckItens()]; let n = 0, novas = 0, presas = 0;
+          ui.forEach(u => {
+            if (!u.chk.checked) return;
+            const q = parseInt(u.qtd.value, 10); if (!(q >= 0)) return;
+            if (u.sel.value === "__novo") { const nm = u.nome.value.trim(); if (!nm) return; arr.push({ id: rid(), nome: nm, marmitas: q, conferida: false, entregue: false }); novas++; return; }
+            const it = arr.find(x => x.id === u.sel.value); if (!it) return;
+            if (it.comprovante) { presas++; return; }
+            it.marmitas = q; n++;
+          });
+          state.ck.docs[state.ck.perfil] = ckNorm(arr); ckChange(true); renderCk(); close();
+          setStatus("ckStatus", `${plural(n, "quantidade atualizada", "quantidades atualizadas")}${novas ? `, ${plural(novas, "entrega nova", "entregas novas")}` : ""}${presas ? `. ${plural(presas, "entrega com canhoto não foi alterada", "entregas com canhoto não foram alteradas")}` : ""}.`);
+        };
+        stx(st, `${plural(R.linhas.length, "linha lida", "linhas lidas")}. Confira e toque em Aplicar.`);
+        corpo.append(el("label", { class: "field" }, el("span", { class: "label" }, "Quantidade da coluna"), selCol), ...ui.map(u => u.row), aplicar);
+      };
+      (async () => {
+        try {
+          const img = await ocrImg(file);
+          st.textContent = "Baixando o leitor de tabela (só na primeira vez)…";
+          const W = await ocrLib();
+          st.textContent = "Lendo a tabela…";
+          let R = null;
+          try { R = await ocrLerGrade(W, ocrGrade(img), p => { st.textContent = `Lendo a tabela… ${Math.round(p * 100)}%`; }); } catch { R = null; }
+          if (!R || !R.linhas.length) { st.textContent = "Lendo o texto…"; R = await ocrLerTexto(W, img); }
+          if (!R.linhas.length) { stx(st, "Não encontrei nomes com quantidade. Tire a foto mais de perto, reta e com boa luz.", true); return; }
+          montar(R);
+        } catch (e) { stx(st, e && e.message === "lib" ? "Não foi possível baixar o leitor de tabela. Verifique a internet." : "Não foi possível ler a imagem. Tente outra foto.", true); }
+      })();
+    });
+  }
+  $("ckLer").onclick = () => { if (!ckTravada()) $("ckLerFile").click(); };
+  $("ckLerFile").onchange = e => { const f = e.target.files?.[0]; e.target.value = ""; if (f) ckLerTabela(f); };
   $("ckNovoCancel").onclick = () => { $("ckPerfilForm").hidden = true; };
   $("ckPerfilForm").addEventListener("submit", async ev => {
     ev.preventDefault();

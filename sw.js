@@ -3,7 +3,7 @@
 // abre a cópia guardada e atualiza por trás (a novidade aparece na próxima abertura).
 // Bibliotecas com versão fixa (Firebase, jsPDF, fonte): guardadas no aparelho, abrem na hora.
 // Os dados (Firebase) não passam por aqui.
-const CACHE = "splog-v43";
+const CACHE = "splog-v44";
 const CDN = "splog-cdn-v1";                       // não muda com a versão do app: as URLs já têm versão
 const SHELL = ["./", "./index.html", "./config.js", "./manifest.webmanifest", "./favicon.svg", "./icon-192.png", "./icon-512.png"];
 const LIBS = [
@@ -35,7 +35,7 @@ const LIB_HOST = url =>
   (url.hostname === "www.gstatic.com" && url.pathname.startsWith("/firebasejs/")) ||
   (url.hostname === "cdnjs.cloudflare.com" && url.pathname.startsWith("/ajax/libs/")) ||
   url.hostname === "fonts.gstatic.com" ||
-  (url.hostname === "cdn.jsdelivr.net" && url.pathname.startsWith("/npm/@vladmandic/face-api@"));
+  (url.hostname === "cdn.jsdelivr.net" && (url.pathname.startsWith("/npm/@vladmandic/face-api@") || /^\/npm\/(tesseract\.js@|tesseract\.js-core@|@tesseract\.js-data\/)/.test(url.pathname)));
 
 self.addEventListener("fetch", event => {
   const req = event.request;
