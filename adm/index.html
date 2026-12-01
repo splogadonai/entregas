@@ -412,6 +412,9 @@ body.ck-dragging{user-select:none;-webkit-user-select:none}
 .ckgroup.fold .ckgtog svg{transform:rotate(-90deg)}
 .ckgsum{grid-column:2 / -1;display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;font-size:12.5px;color:var(--muted)}
 .ckgsum .ok{color:var(--ok);font-weight:600}
+.ckgmvs{display:inline-flex;gap:4px}
+.ckgmv{border:none;background:color-mix(in srgb,var(--g) 16%,var(--fill));color:var(--g);font-size:12px;width:30px;height:26px;min-height:0;border-radius:8px;padding:0;line-height:1;cursor:pointer}
+.ckgmv:disabled{opacity:.3;cursor:default}
 .ckgcor{width:16px;height:16px;border-radius:50%;border:2px solid var(--surface);background:var(--g);padding:0;box-shadow:0 0 0 1px color-mix(in srgb,var(--g) 50%,transparent);flex:none}
 .ckgroup .ckrow{border-top-color:color-mix(in srgb,var(--g) 18%,transparent)}
 .ckgroup .ckgbody > .ckrow:first-child{border-top:.5px solid color-mix(in srgb,var(--g) 18%,transparent)}
@@ -1174,7 +1177,7 @@ body.totem-on{overflow:hidden}
       </div>
       <div class="status" id="ckStatus" role="status"></div>
     </section>
-    <small class="muted" style="text-align:center">Arraste pela alça <b>⋮⋮</b> para mudar a ordem. Marque <b>Conf.</b> quando conferir e <b>Entr.</b> quando entregar: depois de marcadas, as caixas não desmarcam. Nas entregas com <b>✍ canhoto</b> (como a Habix), depois de iniciar a entrega toque em <b>Colher canhoto</b> (ou em <b>Entr.</b>) para pegar a assinatura de quem recebeu. Com <b>+ Novo grupo</b> você junta entregas com uma cor: a bolinha troca a cor, a seta minimiza e, no cabeçalho do grupo, <b>Conf.</b> e <b>Entr.</b> marcam todas de uma vez (toque duas vezes para confirmar).</small>
+    <small class="muted" style="text-align:center">Arraste pela alça <b>⋮⋮</b> para mudar a ordem. Marque <b>Conf.</b> quando conferir e <b>Entr.</b> quando entregar: depois de marcadas, as caixas não desmarcam. Nas entregas com <b>✍ canhoto</b> (como a Habix), depois de iniciar a entrega toque em <b>Colher canhoto</b> (ou em <b>Entr.</b>) para pegar a assinatura de quem recebeu. Com <b>+ Novo grupo</b> você junta entregas com uma cor: a bolinha troca a cor, <b>▲ ▼</b> mudam a ordem dos grupos, a seta minimiza e, no cabeçalho do grupo, <b>Conf.</b> e <b>Entr.</b> marcam todas de uma vez (toque duas vezes para confirmar).</small>
   </section>
 
   <!-- ===================== CUSTOS ===================== -->
@@ -3326,6 +3329,8 @@ body.totem-on{overflow:hidden}
     marm.oninput = () => { it.marmitas = Math.max(0, parseInt(marm.value, 10) || 0); ckChange(false); ckTotals(); };
     marm.onblur = () => ckChange(true);
     const del = el("button", { type: "button", class: "x", "aria-label": `Remover ${it.nome || "entrega"}`, onclick: () => {
+      const vazia = !String(it.nome || "").trim() && !(Number(it.marmitas) > 0);
+      if (!vazia && !confirm(`Excluir a entrega “${it.nome || "sem nome"}”${it.marmitas ? ` (${plural(it.marmitas, "marmita", "marmitas")})` : ""}?`)) return;
       state.ck.docs[state.ck.perfil] = ckItens().filter(x => x !== it); ckChange(true); renderCk();
     } }, "×");
     // linha de baixo: canhoto (exigir, aguardando ou confirmado)
@@ -3438,11 +3443,22 @@ body.totem-on{overflow:hidden}
       g.cor = CK_CORES[(CK_CORES.indexOf(g.cor) + 1) % CK_CORES.length]; ckChange(true); renderCk(); } });
     cor.disabled = trav;
     const del = el("button", { type: "button", class: "x", "aria-label": `Desfazer o grupo ${g.nome || ""}`, title: "Desfazer o grupo (as entregas continuam na lista)", onclick: () => {
+      if (!confirm(`Excluir o grupo “${g.nome || "Grupo"}”? As ${plural(its.length, "entrega", "entregas")} do grupo continuam na lista, sem grupo.`)) return;
       ck.grupos[ck.perfil] = ckGrupos().filter(x => x !== g);
       ck.docs[ck.perfil] = ckNorm([...ckItens()]); ckChange(true); renderCk();
     } }, "×");
     del.disabled = trav;
-    const resumo = el("div", { class: "ckgsum" }, cor,
+    const gs = ckGrupos(), gi = gs.indexOf(g);
+    const mover = d => {
+      const arr = [...ckGrupos()], i = arr.indexOf(g), j = i + d;
+      if (i < 0 || j < 0 || j >= arr.length) return;
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+      ck.grupos[ck.perfil] = arr; ck.docs[ck.perfil] = ckNorm([...ckItens()], arr); ckChange(true); renderCk();
+      $("ckRows").querySelector(`.ckgroup[data-g="${g.id}"] .ckgmv[data-d="${d}"]`)?.focus();
+    };
+    const mv = (d, txt, lbl) => { const b = el("button", { type: "button", class: "ckgmv", "data-d": String(d), "aria-label": lbl, title: lbl, onclick: () => mover(d) }, txt); b.disabled = trav || (d < 0 ? gi <= 0 : gi >= gs.length - 1); return b; };
+    box.dataset.g = g.id;
+    const resumo = el("div", { class: "ckgsum" }, cor, el("span", { class: "ckgmvs" }, mv(-1, "▲", `Subir o grupo ${g.nome || ""}`), mv(1, "▼", `Descer o grupo ${g.nome || ""}`)),
       el("span", {}, `${plural(n, "entrega", "entregas")} · ${plural(marm, "marmita", "marmitas")}`),
       el("span", { class: conf === n && n ? "ok" : "" }, `Conf. ${conf}/${n}`),
       el("span", { class: ent === n && n ? "ok" : "" }, `Entr. ${ent}/${n}`));
