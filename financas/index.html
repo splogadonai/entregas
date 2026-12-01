@@ -838,6 +838,10 @@ body.totem-on{overflow:hidden}
 .tt-exit:active{background:rgba(255,255,255,.3)}
 .tt-ass{background:#fff;color:#2a1060;border:none;border-radius:99px;padding:12px 24px;min-height:52px;font-size:17px;font-weight:700;cursor:pointer;box-shadow:0 10px 30px -10px rgba(0,0,0,.6)}
 .tt-ass:active{transform:scale(.98)}
+.tt-acts{display:flex;gap:10px;justify-content:center;width:min(100%,560px)}
+.tt-acts .tt-ass{flex:1 1 0;min-width:0;font-size:15px;padding:10px 12px;min-height:50px;line-height:1.2}
+.tt-out{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.35)}
+.tt-out.on{background:#fcd34d;color:#3a2600;border-color:#fcd34d}
 .tt-ass-pane{position:absolute;inset:0;z-index:3;background:radial-gradient(120% 80% at 50% 0%,#2a1060,#0b0618 70%);display:flex;flex-direction:column;gap:14px;
   padding:max(14px,env(safe-area-inset-top)) 16px max(14px,env(safe-area-inset-bottom));overflow:auto;overscroll-behavior:contain}
 .tt-ass-head{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:20px;width:100%;max-width:560px;margin:0 auto}
@@ -856,8 +860,8 @@ body.totem-on{overflow:hidden}
 .tt-ass-acts .ghost{color:#fff;border-color:rgba(255,255,255,.35);background:rgba(255,255,255,.06)}
 .tt-ass-st{min-height:20px;color:#fca5a5;font-weight:600}
 .tt-vazio{color:rgba(255,255,255,.72);margin:0}
-.tt-stage{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;min-height:0}
-.tt-cam{width:min(420px,86vw,calc(52dvh * .75));height:auto;max-width:none;aspect-ratio:3/4;flex:none;box-shadow:0 20px 60px -20px rgba(124,58,237,.6)}
+.tt-stage{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:0}
+.tt-cam{width:min(420px,86vw,calc(44dvh * .75));height:auto;max-width:none;aspect-ratio:3/4;flex:none;box-shadow:0 20px 60px -20px rgba(124,58,237,.6)}
 .tt-msg{text-align:center;display:flex;flex-direction:column;gap:6px;min-height:84px;padding:12px 18px;border-radius:20px;transition:background .25s}
 .tt-msg b{font-size:clamp(22px,5.5vw,34px);font-weight:700;letter-spacing:-.02em}
 .tt-msg small{font-size:clamp(14px,3.6vw,18px);color:rgba(255,255,255,.78)}
@@ -4332,6 +4336,7 @@ body.totem-on{overflow:hidden}
   const almInfo = (x, ...mais) => [almRegDe(x) && `Reg. ${almRegDe(x)}`, almCcDe(x), ...mais].filter(Boolean).join(" · ");
   const ALM_FORMA = { facial: ["Facial", "ok"], assinatura: ["✍ Assinatura", "ok"], manual: ["Manual", "warn"] };
   const almForma = r => ALM_FORMA[r.metodo] || ALM_FORMA.manual;
+  const almRetirada = r => r.retiradoPor ? `retirada por ${r.retiradoPor}${r.retiradoPorReg ? ` (Reg. ${r.retiradoPorReg})` : ""}` : "";
   const almManualDe = r => r.metodo !== "facial" && r.metodo !== "assinatura";
   // área de assinatura com o dedo (mesmo traço do canhoto); data() devolve uma imagem pequena (360x120)
   function almSigPad(cv) {
@@ -4617,7 +4622,8 @@ body.totem-on{overflow:hidden}
         almTrocaBtn("alm.camTotem", "user", async novo => { if (!totem) return; try { totem.stop?.(); totem.stop = await almCamera(video, novo, 480); } catch (e) { diz("Câmera indisponível", almErroCam(e), "bad"); } })), msg),
       el("div", { class: "tt-side" }, cont, ult));
     const assBtn = el("button", { type: "button", class: "tt-ass" }, "✍ Entrar com assinatura");
-    box.querySelector(".tt-stage").append(assBtn);
+    const outBtn = el("button", { type: "button", class: "tt-ass tt-out" }, "🍽 Retirar para outro NP");
+    box.querySelector(".tt-stage").append(el("div", { class: "tt-acts" }, assBtn, outBtn));
     document.body.append(box); document.body.classList.add("sheet-open", "totem-on");
     totem = { box, msg, cont, ult, stop: null, on: true, lock: null, tick: null };
     almTotemInfo();
@@ -4632,25 +4638,58 @@ body.totem-on{overflow:hidden}
     sair.onclick = fechar;
     const diz = (t, s, tom) => { msg.className = "tt-msg " + (tom || ""); msg.textContent = ""; msg.append(el("b", {}, t), s ? el("small", {}, s) : ""); };
     const quem = p => [p.registro && `Reg. ${p.registro}`, p.centroCusto || p.empresa].filter(Boolean).join(" · ");
-    // registrar com assinatura: busca a pessoa pelo nº de registro ou nome e colhe a assinatura na tela
-    assBtn.onclick = () => {
-      if (!totem || totem.ass) return; totem.ass = true;
-      const pane = el("div", { class: "tt-ass-pane", role: "dialog", "aria-label": "Registrar com assinatura" });
-      const fechaAss = () => { pane.remove(); if (totem) totem.ass = false; };
+    // painel por cima do check-in (pausa a leitura facial enquanto está aberto)
+    const painel = titulo => {
+      totem.ass = true;
+      const pane = el("div", { class: "tt-ass-pane", role: "dialog", "aria-label": titulo });
+      const fecha = () => { pane.remove(); if (totem) totem.ass = false; };
       const corpo = el("div", { class: "tt-ass-body" });
-      pane.append(el("div", { class: "tt-ass-head" }, el("b", {}, "Registrar com assinatura"), el("button", { type: "button", class: "tt-exit", onclick: fechaAss }, "✕ Voltar")), corpo);
+      pane.append(el("div", { class: "tt-ass-head" }, el("b", {}, titulo), el("button", { type: "button", class: "tt-exit", onclick: fecha }, "✕ Voltar")), corpo);
       box.append(pane);
+      return { corpo, fecha };
+    };
+    // busca a pessoa pelo nº de registro (NP) ou nome
+    const buscaPessoa = (corpo, aoEscolher, fora) => {
       const norm = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-      const busca = el("input", { type: "search", class: "tt-busca", placeholder: "Nº de registro ou nome", autocomplete: "off", enterkeyhint: "search" });
+      const busca = el("input", { type: "search", class: "tt-busca", placeholder: "Nº de registro (NP) ou nome", autocomplete: "off", enterkeyhint: "search" });
       const res = el("div", { class: "tt-res" });
       const lista = () => {
         const q = norm(busca.value.trim()); res.textContent = "";
-        const ps = alm.pessoas.filter(p => p.ativo !== false && (!q || norm(p.nome).includes(q) || String(p.registro || "").includes(q))).slice(0, 8);
+        const ps = alm.pessoas.filter(p => p.ativo !== false && p.id !== fora && (!q || norm(p.nome).includes(q) || String(p.registro || "").includes(q))).slice(0, 8);
         if (!ps.length) res.append(el("p", { class: "tt-vazio" }, "Ninguém encontrado. Procure o responsável."));
-        ps.forEach(p => res.append(el("button", { type: "button", class: "tt-pes", onclick: () => passo2(p) }, el("b", {}, p.nome), el("small", {}, quem(p)))));
+        ps.forEach(p => res.append(el("button", { type: "button", class: "tt-pes", onclick: () => aoEscolher(p) }, el("b", {}, p.nome), el("small", {}, quem(p)))));
       };
       busca.oninput = lista;
       corpo.append(busca, res); lista(); setTimeout(() => busca.focus(), 60);
+    };
+    // retirar para outro NP: quem retira se identifica pelo rosto e escolhe para quem é a refeição
+    const outPadrao = () => { outBtn.textContent = "🍽 Retirar para outro NP"; outBtn.classList.remove("on"); };
+    outBtn.onclick = () => {
+      if (!totem || totem.ass) return;
+      if (totem.outro) { totem.outro = false; outPadrao(); diz("Olhe para a câmera", "Aproxime o rosto até ele caber no círculo"); return; }
+      totem.outro = true; outBtn.textContent = "✕ Cancelar retirada"; outBtn.classList.add("on");
+      diz("Retirar para outro NP", "Quem vai retirar: olhe para a câmera", "warn");
+    };
+    const retirarPara = (quemRetira, dist) => {
+      const { corpo, fecha } = painel("Retirar para outro NP");
+      corpo.append(el("div", { class: "tt-quem" }, el("small", {}, "Quem retira"), el("b", {}, quemRetira.nome), el("small", {}, quem(quemRetira))),
+        el("span", { class: "tt-lbl" }, "Para quem é a refeição?"));
+      buscaPessoa(corpo, async alvo => {
+        const ja = almJa(alvo.id);
+        if (ja) { fecha(); diz(`A refeição de ${alvo.nome.split(" ")[0]} já foi registrada hoje`, `Registrado às ${ja.hora}`, "warn"); almBeep(false); totem.pausaAte = Date.now() + 2500; return; }
+        try {
+          const reg = await almRegistrar(alvo, "facial", { dist, retiradoPor: quemRetira.nome || "", retiradoPorReg: quemRetira.registro || "", retiradoPorId: quemRetira.id });
+          fecha(); diz(`✓ Refeição de ${alvo.nome.split(" ")[0]} registrada`, `${quem(alvo)} · ${reg.hora} · retirada por ${quemRetira.nome.split(" ")[0]}`, "ok"); almBeep(true); almTotemInfo();
+          if (totem) totem.pausaAte = Date.now() + 2500;
+        } catch { diz("Não foi possível registrar", "Tente de novo ou procure o responsável", "bad"); almBeep(false); }
+      }, quemRetira.id);
+    };
+    // registrar com assinatura: busca a pessoa pelo nº de registro ou nome e colhe a assinatura na tela
+    assBtn.onclick = () => {
+      if (!totem || totem.ass) return;
+      if (totem.outro) { totem.outro = false; outPadrao(); }
+      const { corpo, fecha: fechaAss } = painel("Registrar com assinatura");
+      buscaPessoa(corpo, p => passo2(p));
       const passo2 = p => {
         const ja = almJa(p.id);
         if (ja) { fechaAss(); diz(`${p.nome.split(" ")[0]}, sua refeição de hoje já foi registrada`, `Registrado às ${ja.hora}`, "warn"); almBeep(false); totem.pausaAte = Date.now() + 2500; return; }
@@ -4694,7 +4733,8 @@ body.totem-on{overflow:hidden}
       if (!totem) break;
       if (!r || r.w < 60) {
         cand = null; desconhecido = 0;
-        diz("Olhe para a câmera", r ? "Chegue um pouco mais perto" : "Aproxime o rosto até ele caber no círculo");
+        if (totem.outro) diz("Retirar para outro NP", r ? "Chegue um pouco mais perto" : "Quem vai retirar: olhe para a câmera", "warn");
+        else diz("Olhe para a câmera", r ? "Chegue um pouco mais perto" : "Aproxime o rosto até ele caber no círculo");
         await espera(150); continue;
       }
       const lista = ativos();
@@ -4703,17 +4743,20 @@ body.totem-on{overflow:hidden}
       const bom = m.p && m.d < ALM_LIMIAR && m.d2 - m.d >= ALM_MARGEM;
       if (!bom) {
         cand = null;
+        if (totem.outro) { diz("Reconhecendo quem vai retirar…", "Fique parado olhando para a câmera", "warn"); continue; }
         if (++desconhecido >= 8) { diz("Rosto não reconhecido", "Procure o responsável para registrar", "bad"); almBeep(false); pausa = Date.now() + 2500; desconhecido = 0; }
         else diz("Reconhecendo…", "Fique parado olhando para a câmera");
         continue;
       }
       desconhecido = 0;
-      if (recentes[m.p.id] && agora - recentes[m.p.id] < 8000) { await espera(250); continue; }
-      const ja = almJa(m.p.id);
+      if (!totem.outro && recentes[m.p.id] && agora - recentes[m.p.id] < 8000) { await espera(250); continue; }
+      const ja = !totem.outro && almJa(m.p.id);
       if (ja) { diz(`${m.p.nome.split(" ")[0]}, sua refeição de hoje já foi registrada`, `Registrado às ${ja.hora}`, "warn"); almBeep(false); recentes[m.p.id] = agora; pausa = Date.now() + 2500; cand = null; continue; }
-      if (!cand || cand.id !== m.p.id) { cand = m.p; visto = 1; diz(`Olá, ${m.p.nome.split(" ")[0]}!`, "Fique parado um instante"); continue; }
+      if (!cand || cand.id !== m.p.id) { cand = m.p; visto = 1; diz(`Olá, ${m.p.nome.split(" ")[0]}!`, totem.outro ? "Fique parado: em seguida escolha para quem é a refeição" : "Fique parado um instante", totem.outro ? "warn" : ""); continue; }
       if (++visto < 2) continue;
-      const p = cand; cand = null; recentes[p.id] = agora;
+      const p = cand; cand = null;
+      if (totem.outro) { totem.outro = false; outPadrao(); almTick(); retirarPara(p, Math.round(m.d * 1000) / 1000); continue; }
+      recentes[p.id] = agora;
       try {
         const reg = await almRegistrar(p, "facial", { dist: Math.round(m.d * 1000) / 1000 });
         diz(`✓ Boa refeição, ${p.nome.split(" ")[0]}!`, `${[p.registro && `Reg. ${p.registro}`, p.centroCusto || p.empresa].filter(Boolean).join(" · ")} · ${reg.hora}`, "ok"); almBeep(true); almTotemInfo();
@@ -4738,7 +4781,7 @@ body.totem-on{overflow:hidden}
       if (dia) head.append(el("button", { type: "button", class: "linkbtn", title: `Relatório do dia de ${e}`, onclick: () => almPdf({ a: dia, b: dia, empresa: e === "Sem empresa" ? "" : e, msg: (t, er) => stx($("almStatus"), t, er) }) }, "PDF"));
       const lista = el("div", { class: "alm-list" });
       re.slice(0, Math.max(0, resto)).forEach(r => lista.append(el("div", { class: "alm-row" },
-        el("span", { class: "num alm-h" }, r.hora || "–"), el("div", { class: "t" }, el("b", {}, r.nome), (s => s ? el("small", {}, s) : null)(almInfo(r, r.metodo !== "facial" && r.motivo))),
+        el("span", { class: "num alm-h" }, r.hora || "–"), el("div", { class: "t" }, el("b", {}, r.nome), (s => s ? el("small", {}, s) : null)(almInfo(r, almRetirada(r), r.metodo !== "facial" && r.motivo))),
         almTeste(r) ? el("span", { class: "pill warn", title: "Registro de teste: não entra no relatório e é apagado em 5 minutos" }, "Teste")
         : r.metodo === "assinatura" && r.assinatura
           ? el("button", { type: "button", class: "pill ok", title: "Ver a assinatura", onclick: () => almVerAss(r) }, "✍ Assinatura")
@@ -4924,9 +4967,9 @@ body.totem-on{overflow:hidden}
       // dia: lista por empresa com horário
       const rows = []; emps.forEach(e => { const re = regs.filter(r => (r.empresa || "Sem empresa") === e);
         rows.push({ group: e, right: plural(re.length, "refeição", "refeições") });
-        re.forEach(r => rows.push([muted(r.hora || "–"), { t: r.nome, bold: true }, muted(almRegDe(r) || "–"), almCcDe(r) || muted("–"), forma(r), muted(r.motivo || "")])); });
+        re.forEach(r => rows.push([muted(r.hora || "–"), { t: r.nome, bold: true }, muted(almRegDe(r) || "–"), almCcDe(r) || muted("–"), forma(r), muted(r.motivo || (r.retiradoPor ? `Retirada por ${r.retiradoPor}${r.retiradoPorReg ? " (" + r.retiradoPorReg + ")" : ""}` : ""))])); });
       k.h2("Registro de refeições", plural(regs.length, "pessoa", "pessoas"));
-      k.table({ head: ["Hora", "Nome", "Registro", "Centro de custo", "Forma", "Motivo (manual)"], rows, widths: [15, 58, 22, 30, 19, 38], aligns: ["l", "l", "l", "l", "l", "l"], rowH: 6.2 });
+      k.table({ head: ["Hora", "Nome", "Registro", "Centro de custo", "Forma", "Obs."], rows, widths: [15, 58, 22, 30, 19, 38], aligns: ["l", "l", "l", "l", "l", "l"], rowH: 6.2 });
       // quem não almoçou (ativos cadastrados)
       const falta = alm.pessoas.filter(p => p.ativo !== false && noFiltro(p) && !regs.some(r => r.pessoaId === p.id));
       if (falta.length) { k.h2("Sem refeição registrada", plural(falta.length, "pessoa", "pessoas"));
@@ -4967,9 +5010,9 @@ body.totem-on{overflow:hidden}
     const o = almOpt(opt);
     const regs = await almLer(o); if (!regs) return;
     const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const rows = [["Data", "Hora", "Nome", "Nº de registro", "Centro de custo", "Empresa", "Forma", "Motivo", "Registrado por"]];
+    const rows = [["Data", "Hora", "Nome", "Nº de registro", "Centro de custo", "Empresa", "Forma", "Retirada por", "Nº de registro de quem retirou", "Motivo", "Registrado por"]];
     [...regs].sort((x, y) => x.data.localeCompare(y.data) || (x.empresa || "").localeCompare(y.empresa || "") || (x.hora || "").localeCompare(y.hora || ""))
-      .forEach(r => rows.push([fmtDate(r.data), r.hora || "", r.nome, almRegDe(r), almCcDe(r), r.empresa, almForma(r)[0].replace("✍ ", ""), r.motivo || "", r.por || ""]));
+      .forEach(r => rows.push([fmtDate(r.data), r.hora || "", r.nome, almRegDe(r), almCcDe(r), r.empresa, almForma(r)[0].replace("✍ ", ""), r.retiradoPor || "", r.retiradoPorReg || "", r.motivo || "", r.por || ""]));
     almSalvar(o, `${o.base}.csv`, "﻿" + rows.map(r => r.map(q).join(";")).join("\r\n"), "text/csv;charset=utf-8");
   }
 
