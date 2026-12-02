@@ -3093,7 +3093,7 @@ body.totem-on{overflow:hidden}
 
   // ================= CHECKLIST DE ENTREGAS PERSONALIZADAS =================
   const CK_DEFAULT = [{ id: "paje", nome: "Pajé" }, { id: "outros", nome: "Outros" }];
-  Object.assign(state, { ck: { day: todayIso(), perfil: "paje", perfis: CK_DEFAULT, docs: {}, grupos: {}, lastGrupos: {}, soltos: {}, lastSoltos: {}, dirty: {}, timer: null, unsub: null, unsub2: null, srv: {}, meta: {}, confirm: null, gArm: null, loaded: false } });
+  Object.assign(state, { ck: { day: todayIso(), perfil: "paje", perfis: CK_DEFAULT, docs: {}, grupos: {}, lastGrupos: {}, dirty: {}, timer: null, unsub: null, unsub2: null, srv: {}, meta: {}, confirm: null, gArm: null, loaded: false } });
   const ckId = (day, perfil) => `${day}__${perfil}`;
   const rid = () => Math.random().toString(36).slice(2, 9);
   const slugOf = s => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "perfil";
@@ -3102,16 +3102,31 @@ body.totem-on{overflow:hidden}
   const CK_CORES = ["#7c3aed", "#2563eb", "#0d9488", "#16a34a", "#d97706", "#db2777"];
   const ckGrupos = () => state.ck.grupos[state.ck.perfil] || [];
   const ckFold = id => lsGet("ck.fold." + id, false);
-  // posição do bloco de entregas sem grupo entre os grupos (0 = no topo)
-  const CK_SOLTO = "__solto";
-  const ckSoltos = (perfil = state.ck.perfil) => state.ck.soltos[perfil] || 0;
-  const ckOrdem = (grupos = ckGrupos(), pos = ckSoltos()) => { const o = grupos.map(g => g.id); o.splice(Math.min(Math.max(0, pos), o.length), 0, CK_SOLTO); return o; };
-  // as entregas seguem a ordem dos blocos: grupos e o bloco sem grupo, onde ele estiver
-  function ckNorm(arr, grupos = ckGrupos(), pos = ckSoltos()) {
+  // cada grupo guarda "pos": quantas entregas sem grupo ficam acima dele. Assim grupos e entregas individuais se intercalam.
+  const CK_FIM = 9999;
+  const ckPos = (g, L) => Math.min(Math.max(0, Number.isFinite(+g.pos) ? +g.pos : CK_FIM), L);
+  // blocos na ordem da tela: { it } (entrega sem grupo) ou { g } (grupo)
+  function ckBlocos(arr = ckItens(), grupos = ckGrupos()) {
+    const soltos = arr.filter(x => !x.grupo), L = soltos.length, out = [];
+    for (let k = 0; k <= L; k++) {
+      grupos.filter(g => ckPos(g, L) === k).forEach(g => out.push({ g }));
+      if (k < L) out.push({ it: soltos[k] });
+    }
+    return out;
+  }
+  function ckNorm(arr, grupos = ckGrupos()) {
     const ids = new Set(grupos.map(g => g.id));
     arr.forEach(x => { if (x.grupo && !ids.has(x.grupo)) delete x.grupo; });
-    return ckOrdem(grupos, pos).flatMap(id => id === CK_SOLTO ? arr.filter(x => !x.grupo) : arr.filter(x => x.grupo === id));
+    return ckBlocos(arr, grupos).flatMap(b => b.it ? [b.it] : arr.filter(x => x.grupo === b.g.id));
   }
+  // depois de arrastar ou desfazer um grupo: recalcula a posição de cada grupo pela ordem atual das entregas
+  function ckRecalcPos(arr, grupos = ckGrupos()) {
+    let k = 0; const visto = new Set(), L = arr.filter(x => !x.grupo).length;
+    arr.forEach(x => { if (!x.grupo) { k++; return; } if (visto.has(x.grupo)) return; visto.add(x.grupo); const g = grupos.find(y => y.id === x.grupo); if (g) g.pos = k; });
+    grupos.forEach(g => { if (!visto.has(g.id)) g.pos = ckPos(g, L); });
+  }
+  // grupos antigos (sem "pos"): os que ficavam antes do bloco sem grupo vão para o topo, os outros para o fim
+  const ckPosAntiga = (grupos, soltos) => grupos.map((g, i) => ({ ...g, pos: Number.isFinite(+g.pos) && g.pos !== undefined ? +g.pos : (i < (Number(soltos) || 0) ? 0 : CK_FIM) }));
   const ckNome = id => (state.ck.perfis.find(p => p.id === id) || {}).nome || "Perfil";
   const ckClean = it => {
     const o = { id: it.id, nome: String(it.nome || ""), marmitas: Number(it.marmitas) || 0, conferida: !!it.conferida, entregue: !!it.entregue };
@@ -3132,7 +3147,7 @@ body.totem-on{overflow:hidden}
   async function ckSave() {
     const ck = state.ck, day = ck.day, pend = Object.keys(ck.dirty).filter(p => ck.dirty[p]);
     if (!pend.length || !state.db) return;
-    const writes = pend.map(p => [ckId(day, p), { data: day, perfil: p, itens: (ck.docs[p] || []).map(ckClean), grupos: (ck.grupos[p] || []).map(g => ({ id: g.id, nome: String(g.nome || ""), cor: g.cor })), soltos: ck.soltos[p] || 0, atualizadoEm: new Date().toISOString() }]);
+    const writes = pend.map(p => [ckId(day, p), { data: day, perfil: p, itens: (ck.docs[p] || []).map(ckClean), grupos: (ck.grupos[p] || []).map(g => ({ id: g.id, nome: String(g.nome || ""), cor: g.cor, pos: ckPos(g, CK_FIM) })), atualizadoEm: new Date().toISOString() }]);
     pend.forEach(p => ck.dirty[p] = false);
     try {
       for (const [id, body] of writes) await state.db.collection("checklist").doc(id).set(body, { merge: true });
@@ -3146,7 +3161,7 @@ body.totem-on{overflow:hidden}
     if (d === state.ck.day) return;
     ckSave();                       // grava o que estava pendente no dia que está saindo
     state.ck.unsub?.(); state.ck.unsub2?.();
-    Object.assign(state.ck, { day: d, docs: {}, grupos: {}, lastGrupos: {}, soltos: {}, lastSoltos: {}, gArm: null, dirty: {}, loaded: false, lastIncoming: null, srv: {}, meta: {}, confirm: null });
+    Object.assign(state.ck, { day: d, docs: {}, grupos: {}, lastGrupos: {}, gArm: null, dirty: {}, loaded: false, lastIncoming: null, srv: {}, meta: {}, confirm: null });
     clearTimeout(state.ck.timer);
     subCk(); renderAll();
   }
@@ -3158,8 +3173,7 @@ body.totem-on{overflow:hidden}
     if ($("ckRows").contains(document.activeElement)) return;
     state.ck.perfis.forEach(pf => { if (!ck.dirty[pf.id]) {
       ck.grupos[pf.id] = (ck.lastGrupos[pf.id] || []).map(g => ({ ...g }));
-      ck.soltos[pf.id] = ck.lastSoltos?.[pf.id] || 0;
-      ck.docs[pf.id] = ckNorm((ck.lastIncoming[pf.id] || []).map(it => ({ ...it })), ck.grupos[pf.id], ck.soltos[pf.id]);
+      ck.docs[pf.id] = ckNorm((ck.lastIncoming[pf.id] || []).map(it => ({ ...it })), ck.grupos[pf.id]);
     } });
     renderAll();
   }
@@ -3168,13 +3182,13 @@ body.totem-on{overflow:hidden}
     const day = state.ck.day;
     state.ck.unsub = state.db.collection("checklist").where("data", "==", day).onSnapshot(s => {
       if (day !== state.ck.day) return;
-      const incoming = {}, meta = {}, grupos = {}, soltos = {};
+      const incoming = {}, meta = {}, grupos = {};
       s.docs.forEach(d => { const x = d.data(); if (x.perfil) {
-        incoming[x.perfil] = x.itens || []; grupos[x.perfil] = x.grupos || []; soltos[x.perfil] = Number(x.soltos) || 0;
+        incoming[x.perfil] = x.itens || []; grupos[x.perfil] = ckPosAntiga(x.grupos || [], x.soltos);
         meta[x.perfil] = { inicio: x.inicio || "", fim: x.fim || "", inicioSrv: toIso(x.inicioSrv), fimSrv: toIso(x.fimSrv) };
       } });
       state.ck.meta = meta;
-      state.ck.lastIncoming = incoming; state.ck.lastGrupos = grupos; state.ck.lastSoltos = soltos; state.ck.loaded = true;
+      state.ck.lastIncoming = incoming; state.ck.lastGrupos = grupos; state.ck.loaded = true;
       ckApply();
     }, () => { state.ck.loaded = true; setStatus("ckStatus", "Não foi possível carregar a lista.", true); });
     // horário que o servidor registrou em cada canhoto do dia (vale mais do que o relógio do celular)
@@ -3259,6 +3273,7 @@ body.totem-on{overflow:hidden}
     if (ckTravada() || from === to || to < 0 || to >= arr.length) return;
     const alvo = arr[to], [x] = arr.splice(from, 1); arr.splice(to, 0, x);
     if (alvo.grupo) x.grupo = alvo.grupo; else delete x.grupo;
+    ckRecalcPos(arr);
     state.ck.docs[state.ck.perfil] = ckNorm(arr);
     ckChange(true);
   }
@@ -3407,11 +3422,7 @@ body.totem-on{overflow:hidden}
     else if (!itens.length) box.append(el("div", { class: "empty" }, "Nenhuma entrega nesta lista. Toque em + Adicionar entrega."));
     const idx = new Map(itens.map((x, i) => [x, i]));
     const linha = it => { const r = ckRow(it); r.dataset.i = idx.get(it); return r; };
-    const gmap = new Map(ckGrupos().map(g => [g.id, g]));
-    ckOrdem().forEach(id => {
-      if (id === CK_SOLTO) itens.filter(x => !x.grupo).forEach(it => box.append(linha(it)));
-      else box.append(ckGroupBox(gmap.get(id), itens.filter(x => x.grupo === id), linha));
-    });
+    ckBlocos(itens).forEach(b => box.append(b.it ? linha(b.it) : ckGroupBox(b.g, itens.filter(x => x.grupo === b.g.id), linha)));
     ckTotals();
   }
   // Marca todas as entregas do grupo (1º toque arma, 2º confirma: as caixas não desmarcam)
@@ -3458,21 +3469,31 @@ body.totem-on{overflow:hidden}
     cor.disabled = trav;
     const del = el("button", { type: "button", class: "x", "aria-label": `Desfazer o grupo ${g.nome || ""}`, title: "Desfazer o grupo (as entregas continuam na lista)", onclick: () => {
       if (!confirm(`Excluir o grupo “${g.nome || "Grupo"}”? As ${plural(its.length, "entrega", "entregas")} do grupo continuam na lista, sem grupo.`)) return;
-      ck.grupos[ck.perfil] = ckGrupos().filter(x => x !== g);
-      ck.docs[ck.perfil] = ckNorm([...ckItens()]); ckChange(true); renderCk();
+      const arr = [...ckItens()]; arr.forEach(x => { if (x.grupo === g.id) delete x.grupo; });
+      ck.grupos[ck.perfil] = ckGrupos().filter(x => x !== g); ckRecalcPos(arr);
+      ck.docs[ck.perfil] = ckNorm(arr); ckChange(true); renderCk();
     } }, "×");
     del.disabled = trav;
-    const ordem = ckOrdem(), gi = ordem.indexOf(g.id);
+    const blocos = ckBlocos(), gi = blocos.findIndex(b => b.g === g);
     const mover = d => {
-      const o = ckOrdem(), i = o.indexOf(g.id), j = i + d;
-      if (i < 0 || j < 0 || j >= o.length) return;
-      [o[i], o[j]] = [o[j], o[i]];
-      const gmap = new Map(ckGrupos().map(x => [x.id, x])), arr = o.filter(id => id !== CK_SOLTO).map(id => gmap.get(id));
-      ck.grupos[ck.perfil] = arr; ck.soltos[ck.perfil] = o.indexOf(CK_SOLTO);
-      ck.docs[ck.perfil] = ckNorm([...ckItens()], arr, ck.soltos[ck.perfil]); ckChange(true); renderCk();
+      const bl = ckBlocos(), i = bl.findIndex(b => b.g === g), j = i + d, L = ckItens().filter(x => !x.grupo).length;
+      if (i < 0 || j < 0 || j >= bl.length) return;
+      const viz = bl[j];
+      if (viz.it) {                                             // passa por uma entrega sem grupo
+        g.pos = ckPos(g, L) + d;
+        // fica colado na entrega que passou: subindo, é o último grupo daquela posição; descendo, o primeiro
+        const gs = ckGrupos().filter(x => x !== g), mesma = gs.map((x, k) => ckPos(x, L) === g.pos ? k : -1).filter(k => k >= 0);
+        gs.splice(mesma.length ? (d < 0 ? mesma[mesma.length - 1] + 1 : mesma[0]) : gs.length, 0, g);
+        ck.grupos[ck.perfil] = gs;
+      } else {                                                    // troca de lugar com o grupo vizinho
+        const gs = [...ckGrupos()], a = gs.indexOf(g), b = gs.indexOf(viz.g);
+        [gs[a], gs[b]] = [gs[b], gs[a]]; g.pos = viz.g.pos = ckPos(g, L);
+        ck.grupos[ck.perfil] = gs;
+      }
+      ck.docs[ck.perfil] = ckNorm([...ckItens()]); ckChange(true); renderCk();
       $("ckRows").querySelector(`.ckgroup[data-g="${g.id}"] .ckgmv[data-d="${d}"]`)?.focus();
     };
-    const mv = (d, txt, lbl) => { const b = el("button", { type: "button", class: "ckgmv", "data-d": String(d), "aria-label": lbl, title: lbl, onclick: () => mover(d) }, txt); b.disabled = trav || (d < 0 ? gi <= 0 : gi >= ordem.length - 1); return b; };
+    const mv = (d, txt, lbl) => { const b = el("button", { type: "button", class: "ckgmv", "data-d": String(d), "aria-label": lbl, title: lbl, onclick: () => mover(d) }, txt); b.disabled = trav || (d < 0 ? gi <= 0 : gi >= blocos.length - 1); return b; };
     box.dataset.g = g.id;
     const resumo = el("div", { class: "ckgsum" }, cor, el("span", { class: "ckgmvs" }, mv(-1, "▲", `Subir o grupo ${g.nome || ""}`), mv(1, "▼", `Descer o grupo ${g.nome || ""}`)),
       el("span", {}, `${plural(n, "entrega", "entregas")} · ${plural(marm, "marmita", "marmitas")}`),
@@ -3508,7 +3529,7 @@ body.totem-on{overflow:hidden}
   $("ckAddGrp").onclick = () => {
     if (ckTravada()) return;
     const ck = state.ck, gs = ckGrupos();
-    const g = { id: "g" + rid(), nome: `Grupo ${gs.length + 1}`, cor: CK_CORES[gs.length % CK_CORES.length] };
+    const g = { id: "g" + rid(), nome: `Grupo ${gs.length + 1}`, cor: CK_CORES[gs.length % CK_CORES.length], pos: CK_FIM };
     ck.grupos[ck.perfil] = [...gs, g];
     ckChange(true); renderCk();
     const inp = $("ckRows").querySelector(".ckgroup:last-child .ckgh input[type=text]"); if (inp) { inp.focus(); inp.select(); }
@@ -3520,10 +3541,9 @@ body.totem-on{overflow:hidden}
     try {
       const s = await state.db.collection("checklist").doc(ckId(prev, p)).get();
       if (!s.exists) { setStatus("ckStatus", `Não há lista de ${fmtDate(prev)} para copiar.`, true); return; }
-      state.ck.grupos[p] = (s.data().grupos || []).map(g => ({ id: g.id, nome: g.nome || "", cor: g.cor || CK_CORES[0] }));
-      state.ck.soltos[p] = Number(s.data().soltos) || 0;
+      state.ck.grupos[p] = ckPosAntiga((s.data().grupos || []).map(g => ({ id: g.id, nome: g.nome || "", cor: g.cor || CK_CORES[0], ...(g.pos !== undefined ? { pos: g.pos } : {}) })), s.data().soltos);
       state.ck.docs[p] = ckNorm((s.data().itens || []).map(it => ({ id: rid(), nome: it.nome, marmitas: it.marmitas || 0, conferida: false, entregue: false,
-        canhoto: it.canhoto !== undefined ? it.canhoto : (CN_RE.test(it.nome) ? true : undefined), ...(it.grupo ? { grupo: it.grupo } : {}) })), state.ck.grupos[p], state.ck.soltos[p]);
+        canhoto: it.canhoto !== undefined ? it.canhoto : (CN_RE.test(it.nome) ? true : undefined), ...(it.grupo ? { grupo: it.grupo } : {}) })), state.ck.grupos[p]);
       ckChange(true); renderCk();
       setStatus("ckStatus", `Entregas copiadas de ${fmtDate(prev)}. Confira e marque o que foi feito.`);
     } catch { setStatus("ckStatus", "Não foi possível copiar. Tente de novo.", true); }
